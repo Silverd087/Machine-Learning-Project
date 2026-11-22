@@ -1,0 +1,566 @@
+{
+ "imbalance_ratio_benign_to_smallest": 39529.0,
+ "attack_activity": {
+  "Bot": {
+   "first": "2018-03-02 14:17:07.380000",
+   "last": "2018-03-02 19:54:50.318000",
+   "active_hours": 6
+  },
+  "Brute_Force_-Web": {
+   "first": "2018-02-22 12:24:59.675000",
+   "last": "2018-02-22 21:29:42.169000",
+   "active_hours": 10
+  },
+  "Brute_Force_-XSS": {
+   "first": "2018-02-22 12:25:10.148000",
+   "last": "2018-02-22 21:28:23.081000",
+   "active_hours": 10
+  },
+  "DDOS_attack-HOIC": {
+   "first": "2018-02-21 18:11:08.829000",
+   "last": "2018-02-21 19:05:54.052000",
+   "active_hours": 2
+  },
+  "DDOS_attack-LOIC-UDP": {
+   "first": "2018-02-21 14:08:51.251000",
+   "last": "2018-02-21 14:43:16.845000",
+   "active_hours": 1
+  },
+  "DDoS_attacks-LOIC-HTTP": {
+   "first": "2018-02-20 14:13:54.662000",
+   "last": "2018-02-20 17:29:16.047000",
+   "active_hours": 3
+  },
+  "DoS_attacks-GoldenEye": {
+   "first": "2018-02-15 13:27:42.466000",
+   "last": "2018-02-15 14:11:45.874000",
+   "active_hours": 2
+  },
+  "DoS_attacks-Hulk": {
+   "first": "2018-02-16 17:45:27.826000",
+   "last": "2018-02-16 17:58:22.098000",
+   "active_hours": 1
+  },
+  "DoS_attacks-SlowHTTPTest": {
+   "first": "2018-02-16 14:12:14.134000",
+   "last": "2018-02-16 15:05:13.888000",
+   "active_hours": 2
+  },
+  "DoS_attacks-Slowloris": {
+   "first": "2018-02-15 15:00:12.551000",
+   "last": "2018-02-15 15:41:34.482000",
+   "active_hours": 1
+  },
+  "FTP-BruteForce": {
+   "first": "2018-02-14 14:33:26.718000",
+   "last": "2018-02-14 16:10:31.996000",
+   "active_hours": 3
+  },
+  "Infilteration": {
+   "first": "2018-02-28 12:22:05.767000",
+   "last": "2018-03-01 21:40:18.782000",
+   "active_hours": 20
+  },
+  "SQL_Injection": {
+   "first": "2018-02-22 15:09:40.675000",
+   "last": "2018-02-22 20:27:51.010000",
+   "active_hours": 6
+  },
+  "SSH-Bruteforce": {
+   "first": "2018-02-14 18:01:21.199000",
+   "last": "2018-02-14 19:32:30.288000",
+   "active_hours": 2
+  }
+ },
+ "sample_rows": 932913,
+ "protocol_share_full": {
+  "TCP": 0.609,
+  "UDP": 0.3875,
+  "ICMP": 0.0015,
+  "58": 0.001,
+  "2": 0.0009,
+  "47": 0.0
+ },
+ "zero_fraction_overall": {
+  "RETRANSMITTED_OUT_BYTES": 0.943,
+  "RETRANSMITTED_OUT_PKTS": 0.943,
+  "RETRANSMITTED_IN_PKTS": 0.901,
+  "RETRANSMITTED_IN_BYTES": 0.901,
+  "ICMP_TYPE": 0.9,
+  "ICMP_IPV4_TYPE": 0.9,
+  "DST_TO_SRC_IAT_MIN": 0.832,
+  "NUM_PKTS_1024_TO_1514_BYTES": 0.816,
+  "DNS_TTL_ANSWER": 0.792,
+  "DNS_QUERY_ID": 0.788,
+  "DNS_QUERY_TYPE": 0.788,
+  "SRC_TO_DST_IAT_MIN": 0.752,
+  "DST_TO_SRC_SECOND_BYTES": 0.639,
+  "NUM_PKTS_128_TO_256_BYTES": 0.617,
+  "SRC_TO_DST_SECOND_BYTES": 0.586,
+  "NUM_PKTS_512_TO_1024_BYTES": 0.584,
+  "NUM_PKTS_256_TO_512_BYTES": 0.568,
+  "DST_TO_SRC_IAT_STDDEV": 0.486,
+  "DST_TO_SRC_IAT_AVG": 0.458,
+  "DURATION_OUT": 0.455,
+  "SRC_TO_DST_IAT_STDDEV": 0.45,
+  "DST_TO_SRC_IAT_MAX": 0.442,
+  "TCP_WIN_MAX_OUT": 0.425,
+  "SRC_TO_DST_IAT_AVG": 0.396,
+  "DURATION_IN": 0.39,
+  "SRC_TO_DST_IAT_MAX": 0.378,
+  "MAX_TTL": 0.367,
+  "MIN_TTL": 0.367,
+  "SERVER_TCP_FLAGS": 0.272,
+  "TCP_WIN_MAX_IN": 0.245,
+  "TCP_FLAGS": 0.225,
+  "CLIENT_TCP_FLAGS": 0.225,
+  "MIN_IP_PKT_LEN": 0.06,
+  "DST_TO_SRC_AVG_THROUGHPUT": 0.06,
+  "OUT_BYTES": 0.06,
+  "OUT_PKTS": 0.06,
+  "L7_PROTO": 0.028,
+  "NUM_PKTS_UP_TO_128_BYTES": 0.005,
+  "FLOW_DURATION_MILLISECONDS": 0.0,
+  "PROTOCOL": 0.0,
+  "IN_PKTS": 0.0,
+  "IN_BYTES": 0.0,
+  "SRC_TO_DST_AVG_THROUGHPUT": 0.0,
+  "MAX_IP_PKT_LEN": 0.0,
+  "LONGEST_FLOW_PKT": 0.0,
+  "SHORTEST_FLOW_PKT": 0.0
+ },
+ "skewness_raw": {
+  "RETRANSMITTED_OUT_BYTES": 319.7,
+  "RETRANSMITTED_OUT_PKTS": 188.5,
+  "NUM_PKTS_1024_TO_1514_BYTES": 170.7,
+  "OUT_BYTES": 169.8,
+  "OUT_PKTS": 160.9,
+  "DST_TO_SRC_AVG_THROUGHPUT": 42.7,
+  "SRC_TO_DST_SECOND_BYTES": 32.9,
+  "SRC_TO_DST_IAT_MIN": 32.3,
+  "IN_PKTS": 24.3,
+  "NUM_PKTS_UP_TO_128_BYTES": 24.3,
+  "IN_BYTES": 24.2,
+  "SHORTEST_FLOW_PKT": 17.8,
+  "DNS_QUERY_TYPE": 16.1,
+  "RETRANSMITTED_IN_BYTES": 12.6,
+  "DST_TO_SRC_IAT_MIN": 12.0,
+  "NUM_PKTS_128_TO_256_BYTES": 10.9,
+  "DST_TO_SRC_IAT_AVG": 9.1,
+  "DST_TO_SRC_SECOND_BYTES": 6.0,
+  "SRC_TO_DST_IAT_AVG": 6.0,
+  "DST_TO_SRC_IAT_STDDEV": 5.8,
+  "SRC_TO_DST_AVG_THROUGHPUT": 5.6,
+  "NUM_PKTS_512_TO_1024_BYTES": 5.2,
+  "NUM_PKTS_256_TO_512_BYTES": 5.1,
+  "DST_TO_SRC_IAT_MAX": 5.0,
+  "RETRANSMITTED_IN_PKTS": 4.3,
+  "SRC_TO_DST_IAT_STDDEV": 3.6,
+  "SRC_TO_DST_IAT_MAX": 3.6,
+  "ICMP_IPV4_TYPE": 3.6,
+  "ICMP_TYPE": 3.6,
+  "DURATION_OUT": 2.9,
+  "SERVER_TCP_FLAGS": 2.6,
+  "DURATION_IN": 2.6,
+  "FLOW_DURATION_MILLISECONDS": 2.6,
+  "MIN_IP_PKT_LEN": 2.3,
+  "DNS_QUERY_ID": 2.3,
+  "L7_PROTO": 2.2,
+  "DNS_TTL_ANSWER": 1.8,
+  "PROTOCOL": 1.8,
+  "TCP_WIN_MAX_IN": 1.4,
+  "TCP_WIN_MAX_OUT": 1.0,
+  "TCP_FLAGS": 0.8,
+  "CLIENT_TCP_FLAGS": 0.8,
+  "MAX_IP_PKT_LEN": 0.4,
+  "LONGEST_FLOW_PKT": 0.4,
+  "MAX_TTL": -0.1,
+  "MIN_TTL": -0.1
+ },
+ "skewness_log1p": {
+  "PROTOCOL": 1.3,
+  "L7_PROTO": 0.5,
+  "IN_BYTES": 0.9,
+  "IN_PKTS": 2.1,
+  "OUT_BYTES": -0.4,
+  "OUT_PKTS": 1.1,
+  "TCP_FLAGS": -0.5,
+  "CLIENT_TCP_FLAGS": -0.1,
+  "SERVER_TCP_FLAGS": -0.9,
+  "FLOW_DURATION_MILLISECONDS": 0.5,
+  "DURATION_IN": 0.4,
+  "DURATION_OUT": 0.6,
+  "MIN_TTL": -0.5,
+  "MAX_TTL": -0.5,
+  "LONGEST_FLOW_PKT": -0.1,
+  "SHORTEST_FLOW_PKT": 2.8,
+  "MIN_IP_PKT_LEN": -3.4,
+  "MAX_IP_PKT_LEN": -0.1,
+  "SRC_TO_DST_SECOND_BYTES": 1.3,
+  "DST_TO_SRC_SECOND_BYTES": 1.3,
+  "RETRANSMITTED_IN_BYTES": 2.8,
+  "RETRANSMITTED_IN_PKTS": 3.3,
+  "RETRANSMITTED_OUT_BYTES": 4.0,
+  "RETRANSMITTED_OUT_PKTS": 4.8,
+  "SRC_TO_DST_AVG_THROUGHPUT": -0.7,
+  "DST_TO_SRC_AVG_THROUGHPUT": -1.1,
+  "NUM_PKTS_UP_TO_128_BYTES": 1.8,
+  "NUM_PKTS_128_TO_256_BYTES": 1.3,
+  "NUM_PKTS_256_TO_512_BYTES": 2.4,
+  "NUM_PKTS_512_TO_1024_BYTES": 2.3,
+  "NUM_PKTS_1024_TO_1514_BYTES": 5.0,
+  "TCP_WIN_MAX_IN": -1.0,
+  "TCP_WIN_MAX_OUT": -0.2,
+  "ICMP_TYPE": 2.7,
+  "ICMP_IPV4_TYPE": 2.8,
+  "DNS_QUERY_ID": 1.4,
+  "DNS_QUERY_TYPE": 3.4,
+  "DNS_TTL_ANSWER": 1.6,
+  "SRC_TO_DST_IAT_MIN": 2.1,
+  "SRC_TO_DST_IAT_MAX": 0.4,
+  "SRC_TO_DST_IAT_AVG": 0.5,
+  "SRC_TO_DST_IAT_STDDEV": 0.6,
+  "DST_TO_SRC_IAT_MIN": 2.7,
+  "DST_TO_SRC_IAT_MAX": 0.5,
+  "DST_TO_SRC_IAT_AVG": 0.7,
+  "DST_TO_SRC_IAT_STDDEV": 0.7
+ },
+ "highly_correlated_pairs_ge_0.95": [
+  [
+   "LONGEST_FLOW_PKT",
+   "MAX_IP_PKT_LEN",
+   1.0
+  ],
+  [
+   "ICMP_TYPE",
+   "ICMP_IPV4_TYPE",
+   1.0
+  ],
+  [
+   "RETRANSMITTED_OUT_BYTES",
+   "RETRANSMITTED_OUT_PKTS",
+   1.0
+  ],
+  [
+   "MIN_TTL",
+   "MAX_TTL",
+   1.0
+  ],
+  [
+   "RETRANSMITTED_IN_BYTES",
+   "RETRANSMITTED_IN_PKTS",
+   0.998
+  ],
+  [
+   "DST_TO_SRC_IAT_MAX",
+   "DST_TO_SRC_IAT_AVG",
+   0.99
+  ],
+  [
+   "RETRANSMITTED_IN_PKTS",
+   "ICMP_IPV4_TYPE",
+   0.99
+  ],
+  [
+   "RETRANSMITTED_IN_PKTS",
+   "ICMP_TYPE",
+   0.99
+  ],
+  [
+   "RETRANSMITTED_IN_BYTES",
+   "ICMP_IPV4_TYPE",
+   0.989
+  ],
+  [
+   "RETRANSMITTED_IN_BYTES",
+   "ICMP_TYPE",
+   0.989
+  ],
+  [
+   "TCP_FLAGS",
+   "CLIENT_TCP_FLAGS",
+   0.988
+  ],
+  [
+   "SRC_TO_DST_IAT_MAX",
+   "SRC_TO_DST_IAT_AVG",
+   0.987
+  ],
+  [
+   "DNS_QUERY_ID",
+   "DNS_QUERY_TYPE",
+   0.985
+  ],
+  [
+   "DURATION_OUT",
+   "DST_TO_SRC_IAT_MAX",
+   0.98
+  ],
+  [
+   "FLOW_DURATION_MILLISECONDS",
+   "DURATION_IN",
+   0.977
+  ],
+  [
+   "DNS_QUERY_TYPE",
+   "DNS_TTL_ANSWER",
+   0.974
+  ],
+  [
+   "DNS_QUERY_ID",
+   "DNS_TTL_ANSWER",
+   0.972
+  ],
+  [
+   "DURATION_IN",
+   "SRC_TO_DST_IAT_MAX",
+   0.971
+  ],
+  [
+   "DURATION_OUT",
+   "DST_TO_SRC_IAT_AVG",
+   0.967
+  ],
+  [
+   "PROTOCOL",
+   "DNS_QUERY_TYPE",
+   0.96
+  ],
+  [
+   "PROTOCOL",
+   "DNS_QUERY_ID",
+   0.956
+  ],
+  [
+   "IN_PKTS",
+   "NUM_PKTS_UP_TO_128_BYTES",
+   0.952
+  ],
+  [
+   "IN_BYTES",
+   "IN_PKTS",
+   0.952
+  ]
+ ],
+ "mutual_information": {
+  "LONGEST_FLOW_PKT": 1.6685,
+  "MAX_IP_PKT_LEN": 1.667,
+  "IN_BYTES": 1.5891,
+  "OUT_BYTES": 1.5822,
+  "SRC_TO_DST_AVG_THROUGHPUT": 1.4129,
+  "DST_TO_SRC_AVG_THROUGHPUT": 1.408,
+  "TCP_FLAGS": 1.184,
+  "CLIENT_TCP_FLAGS": 1.1055,
+  "DURATION_OUT": 1.0951,
+  "DST_TO_SRC_IAT_MAX": 1.0867,
+  "SRC_TO_DST_IAT_MAX": 1.0835,
+  "L7_PROTO": 1.0819,
+  "OUT_PKTS": 1.0578,
+  "DURATION_IN": 1.0526,
+  "FLOW_DURATION_MILLISECONDS": 1.0321,
+  "DST_TO_SRC_IAT_STDDEV": 1.0214,
+  "TCP_WIN_MAX_IN": 1.0133,
+  "DST_TO_SRC_IAT_AVG": 1.0118,
+  "SRC_TO_DST_IAT_AVG": 1.0054,
+  "NUM_PKTS_UP_TO_128_BYTES": 1.0018,
+  "SRC_TO_DST_IAT_STDDEV": 0.9984,
+  "MAX_TTL": 0.9744,
+  "MIN_TTL": 0.9732,
+  "TCP_WIN_MAX_OUT": 0.9473,
+  "IN_PKTS": 0.9245,
+  "SERVER_TCP_FLAGS": 0.8567,
+  "SRC_TO_DST_SECOND_BYTES": 0.6864,
+  "NUM_PKTS_512_TO_1024_BYTES": 0.6685,
+  "DST_TO_SRC_SECOND_BYTES": 0.6589,
+  "MIN_IP_PKT_LEN": 0.5955,
+  "SHORTEST_FLOW_PKT": 0.5834,
+  "NUM_PKTS_256_TO_512_BYTES": 0.5555,
+  "NUM_PKTS_128_TO_256_BYTES": 0.547,
+  "SRC_TO_DST_IAT_MIN": 0.3922,
+  "NUM_PKTS_1024_TO_1514_BYTES": 0.2379,
+  "RETRANSMITTED_IN_BYTES": 0.2242,
+  "ICMP_TYPE": 0.2085,
+  "ICMP_IPV4_TYPE": 0.2081,
+  "DST_TO_SRC_IAT_MIN": 0.1971,
+  "PROTOCOL": 0.1924,
+  "DNS_QUERY_TYPE": 0.1808,
+  "DNS_QUERY_ID": 0.1805,
+  "DNS_TTL_ANSWER": 0.177,
+  "RETRANSMITTED_IN_PKTS": 0.1752,
+  "RETRANSMITTED_OUT_BYTES": 0.1472,
+  "RETRANSMITTED_OUT_PKTS": 0.1157
+ },
+ "attack_identifiers": {
+  "Bot": {
+   "src_ips": 8,
+   "dst_ips": 1,
+   "dst_ports": 1,
+   "top_dst_ports": {
+    "8080": 1.0
+   }
+  },
+  "Brute_Force_-Web": {
+   "src_ips": 561,
+   "dst_ips": 1,
+   "dst_ports": 413,
+   "top_dst_ports": {
+    "500": 0.154,
+    "445": 0.129,
+    "22": 0.111
+   }
+  },
+  "Brute_Force_-XSS": {
+   "src_ips": 4,
+   "dst_ips": 2,
+   "dst_ports": 3,
+   "top_dst_ports": {
+    "500": 0.863,
+    "80": 0.093,
+    "67": 0.043
+   }
+  },
+  "DDOS_attack-HOIC": {
+   "src_ips": 10,
+   "dst_ips": 1,
+   "dst_ports": 1,
+   "top_dst_ports": {
+    "80": 1.0
+   }
+  },
+  "DDOS_attack-LOIC-UDP": {
+   "src_ips": 10,
+   "dst_ips": 1,
+   "dst_ports": 1,
+   "top_dst_ports": {
+    "80": 1.0
+   }
+  },
+  "DDoS_attacks-LOIC-HTTP": {
+   "src_ips": 10,
+   "dst_ips": 1,
+   "dst_ports": 1,
+   "top_dst_ports": {
+    "80": 1.0
+   }
+  },
+  "DoS_attacks-GoldenEye": {
+   "src_ips": 1,
+   "dst_ips": 1,
+   "dst_ports": 1,
+   "top_dst_ports": {
+    "80": 1.0
+   }
+  },
+  "DoS_attacks-Hulk": {
+   "src_ips": 1,
+   "dst_ips": 1,
+   "dst_ports": 1,
+   "top_dst_ports": {
+    "80": 1.0
+   }
+  },
+  "DoS_attacks-SlowHTTPTest": {
+   "src_ips": 1,
+   "dst_ips": 1,
+   "dst_ports": 1,
+   "top_dst_ports": {
+    "21": 1.0
+   }
+  },
+  "DoS_attacks-Slowloris": {
+   "src_ips": 1,
+   "dst_ips": 1,
+   "dst_ports": 1,
+   "top_dst_ports": {
+    "80": 1.0
+   }
+  },
+  "FTP-BruteForce": {
+   "src_ips": 1,
+   "dst_ips": 1,
+   "dst_ports": 1,
+   "top_dst_ports": {
+    "21": 1.0
+   }
+  },
+  "Infilteration": {
+   "src_ips": 609,
+   "dst_ips": 1383,
+   "dst_ports": 1571,
+   "top_dst_ports": {
+    "53": 0.527,
+    "443": 0.081,
+    "3389": 0.071
+   }
+  },
+  "SQL_Injection": {
+   "src_ips": 4,
+   "dst_ips": 1,
+   "dst_ports": 2,
+   "top_dst_ports": {
+    "500": 0.789,
+    "80": 0.211
+   }
+  },
+  "SSH-Bruteforce": {
+   "src_ips": 1,
+   "dst_ips": 1,
+   "dst_ports": 2,
+   "top_dst_ports": {
+    "22": 1.0,
+    "21": 0.0
+   }
+  }
+ },
+ "benign_flows_from_attacker_src_ips": 1812455,
+ "n_attacker_src_ips": 1158,
+ "windows_60s": {
+  "n_windows": 6533,
+  "windows_with_attack": 2490,
+  "attack_flow_share_in_attack_windows": 0.195,
+  "describe": {
+   "flows": {
+    "count": 6533.0,
+    "mean": 2982.9,
+    "std": 2468.5,
+    "min": 1.0,
+    "50%": 3039.0,
+    "90%": 4635.0,
+    "99%": 9881.2,
+    "max": 27981.0
+   },
+   "nodes": {
+    "count": 6533.0,
+    "mean": 525.0,
+    "std": 258.7,
+    "min": 1.0,
+    "50%": 604.0,
+    "90%": 757.0,
+    "99%": 930.4,
+    "max": 1217.0
+   },
+   "edges_unique_pairs": {
+    "count": 6533.0,
+    "mean": 974.1,
+    "std": 499.4,
+    "min": 1.0,
+    "50%": 1112.0,
+    "90%": 1453.8,
+    "99%": 1792.4,
+    "max": 2912.0
+   }
+  }
+ },
+ "fanout_quantiles": {
+  "benign": {
+   "0.5": 1.0,
+   "0.9": 7.0,
+   "0.99": 40.0
+  },
+  "attack": {
+   "0.5": 1.0,
+   "0.9": 12.0,
+   "0.99": 61.0
+  }
+ }
+}

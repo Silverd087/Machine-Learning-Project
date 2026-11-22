@@ -1,0 +1,27 @@
+# Data (too large for git: raw CSV is 4.2 GB, cleaned Parquet is 820 MB). See README for how to get it.
+dataset/
+data/
+*.csv
+*.parquet
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Models / experiment outputs
+checkpoints/
+runs/
+*.pt
+*.pth
+*.ckpt
+
+# OS / editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+~$*

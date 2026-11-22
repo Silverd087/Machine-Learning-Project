@@ -1,0 +1,165 @@
+{
+ "rows_in": 20115529,
+ "label_attack_mismatch": 0,
+ "inf_values_replaced": 0,
+ "rows_with_missing_dropped": 0,
+ "sanity": {
+  "end_before_start": 0,
+  "negative_numeric_values": 0,
+  "zero_in_pkts": 0
+ },
+ "exact_duplicates_dropped": 628474,
+ "exact_duplicates_by_attack": {
+  "FTP-BruteForce": 193360,
+  "Benign": 121872,
+  "Bot": 96243,
+  "SSH-Bruteforce": 94237,
+  "Infilteration": 72347,
+  "DoS_attacks-GoldenEye": 30650,
+  "DoS_attacks-Slowloris": 18020,
+  "DDOS_attack-LOIC-UDP": 1725,
+  "Brute_Force_-XSS": 20
+ },
+ "feature_duplicate_rows": 5634805,
+ "feature_vectors_with_conflicting_labels": 8980,
+ "rows_in_conflicting_feature_vectors": 686278,
+ "constant_features_dropped": [
+  "FTP_COMMAND_RET_CODE"
+ ],
+ "unmapped_attack_names": [],
+ "rows_out": 19487055,
+ "feature_columns": [
+  "PROTOCOL",
+  "L7_PROTO",
+  "IN_BYTES",
+  "IN_PKTS",
+  "OUT_BYTES",
+  "OUT_PKTS",
+  "TCP_FLAGS",
+  "CLIENT_TCP_FLAGS",
+  "SERVER_TCP_FLAGS",
+  "FLOW_DURATION_MILLISECONDS",
+  "DURATION_IN",
+  "DURATION_OUT",
+  "MIN_TTL",
+  "MAX_TTL",
+  "LONGEST_FLOW_PKT",
+  "SHORTEST_FLOW_PKT",
+  "MIN_IP_PKT_LEN",
+  "MAX_IP_PKT_LEN",
+  "SRC_TO_DST_SECOND_BYTES",
+  "DST_TO_SRC_SECOND_BYTES",
+  "RETRANSMITTED_IN_BYTES",
+  "RETRANSMITTED_IN_PKTS",
+  "RETRANSMITTED_OUT_BYTES",
+  "RETRANSMITTED_OUT_PKTS",
+  "SRC_TO_DST_AVG_THROUGHPUT",
+  "DST_TO_SRC_AVG_THROUGHPUT",
+  "NUM_PKTS_UP_TO_128_BYTES",
+  "NUM_PKTS_128_TO_256_BYTES",
+  "NUM_PKTS_256_TO_512_BYTES",
+  "NUM_PKTS_512_TO_1024_BYTES",
+  "NUM_PKTS_1024_TO_1514_BYTES",
+  "TCP_WIN_MAX_IN",
+  "TCP_WIN_MAX_OUT",
+  "ICMP_TYPE",
+  "ICMP_IPV4_TYPE",
+  "DNS_QUERY_ID",
+  "DNS_QUERY_TYPE",
+  "DNS_TTL_ANSWER",
+  "SRC_TO_DST_IAT_MIN",
+  "SRC_TO_DST_IAT_MAX",
+  "SRC_TO_DST_IAT_AVG",
+  "SRC_TO_DST_IAT_STDDEV",
+  "DST_TO_SRC_IAT_MIN",
+  "DST_TO_SRC_IAT_MAX",
+  "DST_TO_SRC_IAT_AVG",
+  "DST_TO_SRC_IAT_STDDEV"
+ ],
+ "summary": {
+  "time_range_utc": [
+   "2018-02-14 12:28:07.705000",
+   "2018-03-02 20:04:25.524000"
+  ],
+  "attack_counts": {
+   "Benign": 17392754,
+   "DDOS_attack-HOIC": 1032311,
+   "DDoS_attacks-LOIC-HTTP": 288589,
+   "FTP-BruteForce": 193360,
+   "Infilteration": 115805,
+   "Bot": 111460,
+   "DoS_attacks-SlowHTTPTest": 105550,
+   "DoS_attacks-Hulk": 100076,
+   "SSH-Bruteforce": 94237,
+   "DoS_attacks-GoldenEye": 30650,
+   "DoS_attacks-Slowloris": 18020,
+   "DDOS_attack-LOIC-UDP": 1725,
+   "Brute_Force_-Web": 1618,
+   "Brute_Force_-XSS": 460,
+   "SQL_Injection": 440
+  },
+  "family_counts": {
+   "benign": 17392754,
+   "dos_ddos": 1576921,
+   "brute_force": 287597,
+   "infiltration_botnet": 227265,
+   "web_attack": 2518,
+   "reconnaissance": 0,
+   "unknown": 0
+  },
+  "per_day_attack_counts": {
+   "2018-02-14 (Wed)": {
+    "Benign": 1543225,
+    "FTP-BruteForce": 193360,
+    "SSH-Bruteforce": 94237
+   },
+   "2018-02-15 (Thu)": {
+    "Benign": 1552350,
+    "DoS_attacks-GoldenEye": 30650,
+    "DoS_attacks-Slowloris": 18020
+   },
+   "2018-02-16 (Fri)": {
+    "Benign": 1563219,
+    "DoS_attacks-Hulk": 100076,
+    "DoS_attacks-SlowHTTPTest": 105550
+   },
+   "2018-02-20 (Tue)": {
+    "Benign": 1538983,
+    "DDoS_attacks-LOIC-HTTP": 288589
+   },
+   "2018-02-21 (Wed)": {
+    "Benign": 1674181,
+    "DDOS_attack-HOIC": 1032311,
+    "DDOS_attack-LOIC-UDP": 1725
+   },
+   "2018-02-22 (Thu)": {
+    "Benign": 2019189,
+    "Brute_Force_-Web": 1618,
+    "Brute_Force_-XSS": 460,
+    "SQL_Injection": 440
+   },
+   "2018-02-23 (Fri)": {
+    "Benign": 1919254
+   },
+   "2018-02-27 (Tue)": {
+    "Benign": 828
+   },
+   "2018-02-28 (Wed)": {
+    "Benign": 1938895,
+    "Infilteration": 58162
+   },
+   "2018-03-01 (Thu)": {
+    "Benign": 2028234,
+    "Infilteration": 57643
+   },
+   "2018-03-02 (Fri)": {
+    "Benign": 1614396,
+    "Bot": 111460
+   }
+  },
+  "n_unique_src_ip": 181876,
+  "n_unique_dst_ip": 29036,
+  "memory_gb": 3.47
+ },
+ "output": "data/processed/NF-CICIDS2018-v3_clean.parquet"
+}
