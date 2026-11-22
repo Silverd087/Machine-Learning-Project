@@ -161,5 +161,5 @@
   "n_unique_dst_ip": 29036,
   "memory_gb": 3.47
  },
- "output": "data/processed/NF-CICIDS2018-v3_clean.parquet"
+ "output": "data\\processed\\NF-CICIDS2018-v3_clean.parquet"
 }

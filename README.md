@@ -7,45 +7,45 @@ See `CS495_Deliverable1_Project_Proposal.docx` for the full proposal.
 ## Layout
 
 ```
-src/
-  profile_raw.py      profile the raw CSV (read-only)
-  cleaning.py         cleaning pipeline + reusable clean_netflow() function
-  validate_clean.py   independent checks on the cleaned output
-  eda.py              exploratory analysis, figures and stats
+notebooks/
+  Deliverable2_Dataset_Preprocessing.ipynb   acquisition, cleaning, labeling, EDA, split, scaling
+src/                      reusable modules (the notebook embeds identical copies)
+  cleaning.py             load + clean_netflow() + label taxonomy
+  splits.py               leakage-safe per-episode temporal split on 60 s windows
+  preprocess.py           model feature selection + log1p/standard scaler (fit on train)
 reports/
-  cleaning_summary.md     cleaning results and findings
-  cleaning_report.json    full cleaning numbers
-  raw_profile.json        raw per-column profile
-  eda/                    EDA write-up (eda_summary.md), figures, stats
+  cleaning_report.json    cleaning numbers
+  preprocessing_config.json  split settings, feature lists, split sizes
+  eda/                    figures and eda_stats.json
 dataset/                  raw data (not in git)
-data/processed/           cleaned Parquet (not in git)
+data/processed/           cleaned Parquet, split tables, scaler (not in git)
 ```
 
 ## Data
 
 The datasets are not in the repository. Download **NF-CSE-CIC-IDS2018-v3** from the University of
 Queensland NetFlow datasets (https://espace.library.uq.edu.au/view/UQ:ece9b83) and extract it so that
-`dataset/data/NF-CICIDS2018-v3.csv` exists.
+`dataset/data/NF-CICIDS2018-v3.csv` exists. The notebook verifies the SHA-1 checksums.
 
-## Setup and run
+## Run
 
 ```bash
 pip install -r requirements.txt
-
-python src/profile_raw.py dataset/data/NF-CICIDS2018-v3.csv reports/raw_profile.json        # ~5 min
-mkdir -p data/processed
-python src/cleaning.py dataset/data/NF-CICIDS2018-v3.csv \
-       data/processed/NF-CICIDS2018-v3_clean.parquet reports/cleaning_report.json           # ~15 min, ~10 GB RAM
-cd src
-python validate_clean.py ../data/processed/NF-CICIDS2018-v3_clean.parquet ../reports/cleaning_report.json
-python eda.py ../data/processed/NF-CICIDS2018-v3_clean.parquet ../reports/eda                 # ~3 min
+jupyter notebook notebooks/Deliverable2_Dataset_Preprocessing.ipynb   # Run All: ~25 min, ~12 GB RAM
 ```
+
+Outputs:
+
+- `data/processed/NF-CICIDS2018-v3_clean.parquet`
+- `data/processed/flow_splits.parquet`
+- `data/processed/windows_60s_splits.parquet`
+- `data/processed/scaler_log1p_standard.json`
+- the reports above
 
 ## Status
 
-- [x] Data cleaning (20,115,529 → 19,487,055 rows), see `reports/cleaning_summary.md`
-- [x] EDA, see `reports/eda/eda_summary.md`
-- [ ] Temporal splits, graph and sequence construction
-- [ ] Random Forest / XGBoost baselines
-- [ ] Temporal Graph Transformer, conditional VAE, decision logic
-- [ ] Experiments E1–E5, Streamlit demo
+- [x] Deliverable 1: proposal
+- [x] Deliverable 2: dataset and preprocessing notebook
+- [ ] Graph and sequence construction
+- [ ] Temporal Graph Transformer, conditional VAE, decision logic, baselines
+- [ ] Experiments E1–E5, Streamlit demo, report
