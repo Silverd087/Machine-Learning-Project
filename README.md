@@ -9,6 +9,7 @@ See `CS495_Deliverable1_Project_Proposal.docx` for the full proposal.
 ```
 notebooks/
   Deliverable2_Dataset_Preprocessing.ipynb   acquisition, cleaning, labeling, EDA, split, scaling
+  Train_on_GPU_Colab.ipynb                   graphs, training and evaluation on a Colab GPU
 src/                      reusable modules (the notebook embeds identical copies of the first three)
   cleaning.py             load + clean_netflow() + label taxonomy
   splits.py               leakage-safe per-episode temporal split on 60 s windows
@@ -63,7 +64,8 @@ Outputs:
 - the reports above
 
 For GPU training install a CUDA build of PyTorch, e.g.
-`pip install torch --index-url https://download.pytorch.org/whl/cu126`.
+`pip install torch --index-url https://download.pytorch.org/whl/cu126`, or use
+`notebooks/Train_on_GPU_Colab.ipynb` on Google Colab.
 
 ## Graphs and sequences
 
