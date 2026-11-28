@@ -4,5 +4,7 @@ pyarrow>=24.0
 scipy>=1.17
 scikit-learn>=1.9
 matplotlib>=3.11
+torch>=2.7
+pytest
 notebook
 ipykernel
