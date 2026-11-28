@@ -112,6 +112,14 @@ def windows_from_parquet(pf, split="test", batch_rows=500_000):
     return win
 
 
+def scaler_from_meta(meta):
+    """The scaler a store was built with (kept in meta.json, hence in every checkpoint)."""
+    s = LogStandardScaler()
+    st = meta["scaler_stats"]
+    s.cols, s.mean_, s.std_ = st["cols"], st["mean"], st["std"]
+    return s
+
+
 def load_windows(path, days=None):
     win = path if isinstance(path, pd.DataFrame) else pd.read_parquet(path)
     if "window" in win.columns:
@@ -156,7 +164,7 @@ def build_store(clean_path, windows_path, scaler_path, out_dir, days=None, batch
     pf = pq.ParquetFile(clean_path)
     win = load_windows(windows_path if windows_path is not None else windows_from_parquet(pf, split_all, batch_rows),
                        days)
-    scaler = LogStandardScaler.load(scaler_path)
+    scaler = scaler_path if isinstance(scaler_path, LogStandardScaler) else LogStandardScaler.load(scaler_path)
     win_ids = win.index.to_numpy()
 
     n, classes, vocab = _scan(pf, win, batch_rows)
@@ -255,12 +263,14 @@ def build_store(clean_path, windows_path, scaler_path, out_dir, days=None, batch
     windows.to_parquet(out / "windows.parquet", index=False)
     with open(out / "hosts.json", "w") as f:
         json.dump(hosts.items(), f)
-    meta = {"source": str(clean_path), "windows_table": str(windows_path), "scaler": str(scaler_path),
+    meta = {"source": str(clean_path), "windows_table": str(windows_path) if isinstance(windows_path, (str, Path))
+            else None, "scaler": str(scaler_path) if isinstance(scaler_path, (str, Path)) else None,
             "days": days, "window_ms": WINDOW_MS, "max_gap_windows": max_gap_windows,
             "n_flows": n, "n_windows": len(windows), "n_nodes": int(nn.sum()), "n_hosts": len(hosts.index),
             "numeric_features": scaler.cols, "categorical_features": CATEGORICAL + ["DST_PORT_BUCKET"],
             "cat_cardinality": [len(vocab["PROTOCOL"]) + 1, len(vocab["L7_PROTO"]) + 1, len(PORT_BUCKETS)],
             "vocab": {c: vocab[c].tolist() for c in CATEGORICAL}, "port_buckets": PORT_BUCKETS,
+            "scaler_stats": {"cols": scaler.cols, "mean": scaler.mean_, "std": scaler.std_},
             "classes": classes, "families": FAMILIES + ["unknown"],
             "class_family": [FAMILY_MAP.get(c.strip().lower(), "unknown") for c in classes],
             "reference": str(reference) if reference is not None else None}

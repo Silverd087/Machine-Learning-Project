@@ -171,3 +171,51 @@ def test_cross_dataset_store_and_evaluation(runs, source, store_dir, tmp_path):
                "--preds", tmp_path / "p.npz", "--scores", tmp_path / "s.npz", "--out", tmp_path / "eval")
     rep = json.loads((tmp_path / "eval" / "report.json").read_text())
     assert rep["flows"] == len(df) and 0 <= rep["classifier_family"]["macro_f1"] <= 1
+
+
+def test_benchmark(runs, store_dir, tmp_path):
+    run_script("benchmark.py", store_dir, runs / "tgt" / "best.pt", runs / "cvae" / "best.pt", "--n", 3, "--cpu",
+               "--out", tmp_path / "e5.json")
+    res = json.loads((tmp_path / "e5.json").read_text())
+    assert [r["kind"] for r in res] == ["tgt", "cvae"]
+    assert all(r["ms_per_window"] > 0 and r["peak_memory_mb"] > 0 and r["scored_flows"] > 0 for r in res)
+
+
+@pytest.mark.parametrize("labelled", [True, False])
+def test_app_pipeline(runs, tmp_path, labelled):
+    from pipeline import analyze
+
+    df = synthetic_clean(seed=2)
+    df = df[pd_day(df) == "2018-02-15"]
+    if not labelled:
+        df = df.drop(columns=["Label", "Attack", "Family"])
+    df.to_csv(tmp_path / "flows.csv", index=False)
+    flows, alerts, summary = analyze(tmp_path / "flows.csv", runs / "tgt" / "best.pt", runs / "cvae" / "best.pt",
+                                     threshold="fpr_0.05", override_benign=True, constant_cols=[])
+    assert len(flows) == summary["flows_after_cleaning"] == len(df)
+    assert set(flows["decision"]) <= {"benign", "known_attack", "unknown_attack"}
+    assert flows["start"].is_monotonic_increasing
+    assert summary["has_labels"] == labelled and ("true_label" in flows) == labelled
+    assert summary["host_alerts"] == len(alerts)
+    if labelled:
+        assert 0 <= summary["precision"] <= 1
+        # the cleaned rows line up with the CSV rows they came from
+        assert sorted(flows["true_label"].unique()) == sorted(df["Attack"].astype(str).unique())
+
+
+def test_streamlit_app(runs, tmp_path):
+    from streamlit.testing.v1 import AppTest
+
+    df = synthetic_clean(seed=3)
+    df[pd_day(df) == "2018-02-14"].to_csv(tmp_path / "flows.csv", index=False)
+    at = AppTest.from_file(str(ROOT / "app" / "streamlit_app.py"), default_timeout=300).run()
+    at.sidebar.text_input[0].set_value(str(runs / "tgt" / "best.pt"))
+    at.sidebar.text_input[1].set_value(str(runs / "cvae" / "best.pt"))
+    at.text_input[0].set_value(str(tmp_path / "flows.csv")).run()
+    at.button[0].click().run()
+    assert not at.exception, at.exception
+    assert [m.label for m in at.metric][:2] == ["Flows", "Known attacks"]
+
+
+def pd_day(df):
+    return (df["FLOW_START_MILLISECONDS"] // 60_000 * 60_000).astype("datetime64[ms]").dt.strftime("%Y-%m-%d")

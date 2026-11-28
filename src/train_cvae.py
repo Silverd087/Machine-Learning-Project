@@ -144,6 +144,9 @@ def main():
     scores = {sp: score_split(model, store, sp, device, a.windows_per_batch, a.workers, amp) for sp in ["val", "test"]}
     thresholds = fpr_thresholds(scores["val"]["score"][scores["val"]["y"] == 0], a.fpr)
     (run / "thresholds.json").write_text(json.dumps(thresholds, indent=1))
+    ck = torch.load(run / "best.pt", map_location="cpu", weights_only=False)
+    ck["thresholds"] = thresholds  # the checkpoint alone is enough for the demo app
+    torch.save(ck, run / "best.pt")
     for sp, s in scores.items():
         np.savez_compressed(run / f"scores_{sp}.npz", **s)
         rep = anomaly_report(s["y"], s["score"], thresholds, store.classes)
