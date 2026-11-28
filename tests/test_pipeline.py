@@ -219,3 +219,18 @@ def test_streamlit_app(runs, tmp_path):
 
 def pd_day(df):
     return (df["FLOW_START_MILLISECONDS"] // 60_000 * 60_000).astype("datetime64[ms]").dt.strftime("%Y-%m-%d")
+
+
+def test_clean_like_training(tmp_path):
+    df = synthetic_clean(seed=4).drop(columns=["Family"])
+    df["FTP_COMMAND_RET_CODE"] = 0  # constant in training -> must be dropped
+    df["DNS_TTL_ANSWER"] = 0        # constant only here -> must be kept (training feature)
+    df = df.sample(frac=1, random_state=0)  # unsorted input
+    df.to_csv(tmp_path / "raw.csv", index=False)
+    rep = tmp_path / "train_report.json"
+    rep.write_text(json.dumps({"constant_features_dropped": ["FTP_COMMAND_RET_CODE"]}))
+    run_script("clean_like_training.py", tmp_path / "raw.csv", tmp_path / "c.parquet", tmp_path / "r.json",
+               "--training-report", rep)
+    out = pq.read_table(tmp_path / "c.parquet").to_pandas()
+    assert "FTP_COMMAND_RET_CODE" not in out and "DNS_TTL_ANSWER" in out
+    assert out["FLOW_START_MILLISECONDS"].is_monotonic_increasing and len(out) == len(df)

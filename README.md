@@ -28,6 +28,7 @@ src/                      reusable modules (the notebook embeds identical copies
   benchmark.py            latency per window and peak memory (E5)
   metrics.py              macro F1, per-class P/R, confusion matrix, PR-AUC, AUROC, thresholds
   pipeline.py             CSV -> cleaning -> graphs -> models -> decisions (used by the app)
+  clean_like_training.py  clean another NetFlow-v3 CSV with the training constant columns (E3)
 app/streamlit_app.py      demo: upload a NetFlow CSV, get flow labels, anomaly scores and host alerts
 tests/                    unit and end-to-end tests on synthetic NetFlow data (pytest)
 reports/
@@ -134,7 +135,9 @@ python src/evaluate.py $S --classifier runs/tgt --vae runs/cvae --out runs/eval/
 python src/train_tgt.py $S runs/tgt_no_graph --n-graph 0
 python src/train_tgt.py $S runs/tgt_no_temporal --n-temporal 0
 
-# E3, cross-dataset: clean NF-UNSW-NB15-v3 with the training constant columns, then
+# E3, cross-dataset: clean NF-UNSW-NB15-v3 with the training settings, build its store with the training vocab
+python src/clean_like_training.py dataset/unsw/NF-UNSW-NB15-v3.csv data/processed/NF-UNSW-NB15-v3_clean.parquet \
+    reports/cleaning_report_unsw.json
 python src/graphs.py data/processed/NF-UNSW-NB15-v3_clean.parquet none data/processed/scaler_log1p_standard.json \
     data/graphs/unsw --reference $S
 python src/predict.py runs/tgt/best.pt data/graphs/unsw runs/unsw/preds_test.npz
