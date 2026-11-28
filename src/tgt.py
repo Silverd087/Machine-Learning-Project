@@ -93,6 +93,7 @@ class TemporalGraphTransformer(nn.Module):
         n_nodes = valid.sum(1).clamp(min=1)
         h_mean = (dense * valid).sum(1) / n_nodes
         h_max = dense.masked_fill(pad.unsqueeze(-1), torch.finfo(h.dtype).min).amax(1)
+        h_max = torch.where(valid.sum(1) > 0, h_max, torch.zeros_like(h_max))  # empty window (all flows removed)
         n_edges = torch.bincount(b["edge_win"], minlength=n_win).to(h.dtype).unsqueeze(-1)
         e_mean = scatter_sum(e, b["edge_win"], n_win) / n_edges.clamp(min=1)
         w = self.readout(torch.cat([h_mean, h_max, e_mean, torch.log1p(n_nodes), torch.log1p(n_edges)], -1))

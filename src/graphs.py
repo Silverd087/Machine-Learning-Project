@@ -42,7 +42,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from cleaning import FAMILIES
+from cleaning import FAMILIES, FAMILY_MAP
 from preprocess import CATEGORICAL, LogStandardScaler
 from splits import WINDOW_MS
 
@@ -97,8 +97,23 @@ def _lookup(vocab, values):
     return np.where(hit, i_c + 1, 0).astype(np.int16)
 
 
+def windows_from_parquet(pf, split="test", batch_rows=500_000):
+    """Window table for a dataset used only for evaluation (e.g. NF-UNSW-NB15-v3 in E3): every window in one split."""
+    parts = []
+    for b in pf.iter_batches(batch_size=batch_rows, columns=[TIME, "Label"]):
+        w = b.column(TIME).to_numpy(zero_copy_only=False) // WINDOW_MS
+        lab = b.column("Label").to_numpy(zero_copy_only=False).astype(np.int64)
+        parts.append(pd.DataFrame({"w": w, "lab": lab}).groupby("w")["lab"].agg(flows="size", attack_flows="sum"))
+    win = pd.concat(parts).groupby(level=0).sum()
+    win["day"] = pd.to_datetime(win.index * WINDOW_MS, unit="ms").strftime("%Y-%m-%d")
+    win["episode"] = -1
+    win["split"] = split
+    win.index.name = "window"
+    return win
+
+
 def load_windows(path, days=None):
-    win = pd.read_parquet(path)
+    win = path if isinstance(path, pd.DataFrame) else pd.read_parquet(path)
     if "window" in win.columns:
         win = win.set_index("window")
     win = win.sort_index()
@@ -128,18 +143,26 @@ def _scan(pf, win, batch_rows):
 
 
 def build_store(clean_path, windows_path, scaler_path, out_dir, days=None, batch_rows=500_000,
-                max_gap_windows=5):
+                max_gap_windows=5, reference=None, split_all="test"):
+    """Write a graph store. windows_path=None puts every window in split `split_all` (evaluation-only data);
+    reference = another store whose PROTOCOL / L7_PROTO vocabularies are reused (same model inputs)."""
     t0 = time.time()
     out = Path(out_dir)
     if out.exists():
+        if any(out.iterdir()) and not (out / "meta.json").exists():
+            raise FileExistsError(f"{out} exists and is not a graph store; refusing to overwrite it")
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    win = load_windows(windows_path, days)
-    scaler = LogStandardScaler.load(scaler_path)
     pf = pq.ParquetFile(clean_path)
+    win = load_windows(windows_path if windows_path is not None else windows_from_parquet(pf, split_all, batch_rows),
+                       days)
+    scaler = LogStandardScaler.load(scaler_path)
     win_ids = win.index.to_numpy()
 
     n, classes, vocab = _scan(pf, win, batch_rows)
+    if reference is not None:
+        ref = json.loads((Path(reference) / "meta.json").read_text())
+        vocab = {c: np.array(ref["vocab"][c]) for c in CATEGORICAL}
     cls_id = {c: i for i, c in enumerate(classes)}
     fam_id = {f: i for i, f in enumerate(FAMILIES + ["unknown"])}
     F = len(scaler.cols)
@@ -238,7 +261,9 @@ def build_store(clean_path, windows_path, scaler_path, out_dir, days=None, batch
             "numeric_features": scaler.cols, "categorical_features": CATEGORICAL + ["DST_PORT_BUCKET"],
             "cat_cardinality": [len(vocab["PROTOCOL"]) + 1, len(vocab["L7_PROTO"]) + 1, len(PORT_BUCKETS)],
             "vocab": {c: vocab[c].tolist() for c in CATEGORICAL}, "port_buckets": PORT_BUCKETS,
-            "classes": classes, "families": FAMILIES + ["unknown"]}
+            "classes": classes, "families": FAMILIES + ["unknown"],
+            "class_family": [FAMILY_MAP.get(c.strip().lower(), "unknown") for c in classes],
+            "reference": str(reference) if reference is not None else None}
     with open(out / "meta.json", "w") as f:
         json.dump(meta, f, indent=1)
     print(f"store written to {out} in {time.time() - t0:.0f}s: {n:,} flows, {int(nn.sum()):,} nodes, "
@@ -297,6 +322,20 @@ class GraphStore:
         return np.concatenate([np.arange(self.flow_ptr[p], self.flow_ptr[p + 1]) for p in pos]) if len(pos) \
             else np.empty(0, np.int64)
 
+    def index_of_rows(self, rows):
+        """Store index of cleaned-Parquet rows (the store keeps Parquet order, so row is sorted)."""
+        return np.searchsorted(self.row, rows)
+
+    def hosts_of(self, idx):
+        """Window position, source host id and destination host id of store rows idx."""
+        idx = np.asarray(idx)
+        win = np.searchsorted(self.flow_ptr, idx, side="right") - 1
+        base = self.node_ptr[win]
+        return win, np.asarray(self.node_host[base + self.src[idx]]), np.asarray(self.node_host[base + self.dst[idx]])
+
+    def hosts(self):
+        return json.loads((self.root / "hosts.json").read_text())
+
     def class_counts(self, split="train"):
         idx = self.flow_index(split)
         return np.bincount(np.asarray(self.y_attack[idx], np.int64), minlength=len(self.classes))
@@ -305,16 +344,19 @@ class GraphStore:
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("clean_parquet")
-    ap.add_argument("windows_parquet")
+    ap.add_argument("windows_parquet", help="window/split table from the preprocessing notebook, or 'none' to put "
+                                            "every window in --split-all (evaluation-only dataset)")
     ap.add_argument("scaler_json")
     ap.add_argument("out_dir")
+    ap.add_argument("--reference", help="store whose PROTOCOL / L7_PROTO vocabularies to reuse (cross-dataset)")
+    ap.add_argument("--split-all", default="test")
     ap.add_argument("--days", help="comma-separated days (YYYY-MM-DD) to keep, for a development subset")
     ap.add_argument("--batch-rows", type=int, default=500_000)
     ap.add_argument("--max-gap-windows", type=int, default=5)
     a = ap.parse_args()
-    build_store(a.clean_parquet, a.windows_parquet, a.scaler_json, a.out_dir,
-                days=a.days.split(",") if a.days else None, batch_rows=a.batch_rows,
-                max_gap_windows=a.max_gap_windows)
+    build_store(a.clean_parquet, None if a.windows_parquet.lower() == "none" else a.windows_parquet,
+                a.scaler_json, a.out_dir, days=a.days.split(",") if a.days else None, batch_rows=a.batch_rows,
+                max_gap_windows=a.max_gap_windows, reference=a.reference, split_all=a.split_all)
 
 
 if __name__ == "__main__":

@@ -41,25 +41,33 @@ def make_chunks(windows, split, length, stride=None, offset=0):
     return chunks
 
 
-def subsample_window(g, max_edges, rng):
-    """Uniformly keep max_edges flows of a window graph and drop the nodes left without flows."""
-    m = len(g["src"])
-    if max_edges is None or m <= max_edges:
-        return g
-    keep = np.sort(rng.choice(m, max_edges, replace=False))
+def select_edges(g, keep):
+    """Keep the flows keep (sorted indices) of a window graph and drop the nodes left without flows."""
     out = dict(g)
     for k in EDGE_KEYS:
         out[k] = g[k][keep]
+    m = len(keep)
     used, inv = np.unique(np.r_[out["src"], out["dst"]], return_inverse=True)
-    out["src"], out["dst"] = inv[:max_edges], inv[max_edges:]
+    out["src"], out["dst"] = inv[:m].astype(np.int64), inv[m:].astype(np.int64)
     out["node_host"] = g["node_host"][used]
     out["n_nodes"] = len(used)
     return out
 
 
+def subsample_window(g, max_edges, rng):
+    """Uniformly keep max_edges flows of a window graph."""
+    m = len(g["src"])
+    if max_edges is None or m <= max_edges:
+        return g
+    return select_edges(g, np.sort(rng.choice(m, max_edges, replace=False)))
+
+
 class WindowSequenceDataset(Dataset):
-    def __init__(self, store, split, length=10, stride=None, random_offset=False, max_edges=None, seed=0):
+    def __init__(self, store, split, length=10, stride=None, random_offset=False, max_edges=None, seed=0,
+                 drop_classes=None):
+        """drop_classes: attack classes whose flows are removed from every window (held-out families, E4)."""
         self.store, self.split, self.length = store, split, length
+        self.drop_classes = np.array(sorted(drop_classes or []), dtype=np.int64)
         self.stride = stride or length
         self.random_offset, self.max_edges, self.seed = random_offset, max_edges, seed
         self.set_epoch(0)
@@ -76,7 +84,12 @@ class WindowSequenceDataset(Dataset):
     def __getitem__(self, k):
         pos, score_from = self.chunks[k]
         rng = np.random.default_rng((self.seed, self.epoch, k))
-        graphs = [subsample_window(self.store.window(p), self.max_edges, rng) for p in pos]
+        graphs = []
+        for p in pos:
+            g = self.store.window(p)
+            if len(self.drop_classes):
+                g = select_edges(g, np.flatnonzero(~np.isin(g["y_attack"], self.drop_classes)))
+            graphs.append(subsample_window(g, self.max_edges, rng))
         return {"graphs": graphs, "score_from": score_from}
 
 

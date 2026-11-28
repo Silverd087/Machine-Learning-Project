@@ -1,4 +1,4 @@
-"""Train and evaluate the Temporal Graph Transformer (E1; the E2 ablations are flags).
+"""Train and evaluate the Temporal Graph Transformer and the neural baselines (E1; E2 ablations and E4 by flags).
 
 Training (proposal section 5): AdamW, linear warmup then cosine decay, class-weighted cross-entropy or focal
 loss, gradient clipping, early stopping on validation macro-F1, mixed precision on GPU.
@@ -7,6 +7,13 @@ Usage:
     python src/train_tgt.py data/graphs/cicids2018 runs/tgt
     python src/train_tgt.py data/graphs/cicids2018 runs/tgt_no_temporal --n-temporal 0      # E2 ablation
     python src/train_tgt.py data/graphs/cicids2018 runs/tgt_no_graph --n-graph 0            # E2 ablation
+    python src/train_tgt.py data/graphs/cicids2018 runs/bilstm --model bilstm                # baseline
+    python src/train_tgt.py data/graphs/cicids2018 runs/flowtf --model flow_transformer --length 1 --max-edges 2048
+    python src/train_tgt.py data/graphs/cicids2018 runs/tgt_wo_brute --holdout-family brute_force   # E4 fold
+
+--holdout-family removes every flow of that family's classes from the training and validation windows (the
+classifier never sees them); the final val/test predictions use the full windows, so evaluate.py can measure
+whether the VAE flags the held-out family.
 
 Run directory: config.json, best.pt, history.json, metrics_{val,test}.json and preds_{val,test}.npz
 (row = cleaned-Parquet row, y = true class, prob = class probabilities in float16), which the decision logic
@@ -26,7 +33,10 @@ from torch.utils.data import DataLoader
 from graphs import GraphStore
 from metrics import class_weights, classification_report
 from sequences import WindowSequenceDataset, collate, to_device
+from baselines_nn import BiLSTMBaseline, FlowTransformer
 from tgt import TemporalGraphTransformer
+
+MODELS = ["tgt", "bilstm", "flow_transformer"]
 
 
 def weighted_loss(logits, y, weight, gamma=0.0):
@@ -40,10 +50,24 @@ def weighted_loss(logits, y, weight, gamma=0.0):
 
 
 def make_model(meta, a):
-    return TemporalGraphTransformer(
-        n_num=len(meta["numeric_features"]), cat_cardinality=meta["cat_cardinality"], n_classes=len(meta["classes"]),
-        d=a.d, heads=a.heads, n_graph=a.n_graph, n_temporal=a.n_temporal, max_len=max(a.length, 1),
-        dropout=a.dropout, causal=not a.bidirectional, use_port_bucket=a.port_bucket)
+    common = {"n_num": len(meta["numeric_features"]), "cat_cardinality": meta["cat_cardinality"],
+              "n_classes": len(meta["classes"]), "dropout": a.dropout, "use_port_bucket": a.port_bucket}
+    kind = getattr(a, "model", "tgt")
+    if kind == "bilstm":
+        return BiLSTMBaseline(d=a.d, layers=a.lstm_layers, **common)
+    if kind == "flow_transformer":
+        return FlowTransformer(d=a.d, heads=a.heads, layers=a.flow_layers, **common)
+    return TemporalGraphTransformer(d=a.d, heads=a.heads, n_graph=a.n_graph, n_temporal=a.n_temporal,
+                                    max_len=max(a.length, 1), causal=not a.bidirectional, **common)
+
+
+def holdout_classes(meta, family):
+    """Indices of the attack classes that belong to a held-out family (E4)."""
+    if not family:
+        return []
+    if family not in meta["families"]:
+        raise ValueError(f"unknown family {family!r}; choose from {meta['families']}")
+    return [i for i, f in enumerate(meta["class_family"]) if f == family and i != 0]
 
 
 @torch.no_grad()
@@ -62,8 +86,9 @@ def predict(model, loader, device, amp):
     return torch.cat(rows)[order].numpy(), torch.cat(ys)[order].numpy(), torch.cat(probs)[order].numpy()
 
 
-def evaluate(model, store, split, a, device, amp, classes):
-    ds = WindowSequenceDataset(store, split, a.length, stride=a.eval_stride or max(1, a.length // 2))
+def evaluate(model, store, split, a, device, amp, classes, drop_classes=None):
+    ds = WindowSequenceDataset(store, split, a.length, stride=a.eval_stride or max(1, a.length // 2),
+                               drop_classes=drop_classes)
     dl = DataLoader(ds, batch_size=a.batch, collate_fn=collate, num_workers=a.workers)
     row, y, prob = predict(model, dl, device, amp)
     rep = classification_report(y, prob.argmax(1), prob.astype(np.float32), classes)
@@ -74,6 +99,10 @@ def main():
     ap = argparse.ArgumentParser(description="Train the Temporal Graph Transformer")
     ap.add_argument("store")
     ap.add_argument("run_dir")
+    ap.add_argument("--model", choices=MODELS, default="tgt")
+    ap.add_argument("--lstm-layers", type=int, default=2, help="bilstm baseline")
+    ap.add_argument("--flow-layers", type=int, default=2, help="flow_transformer baseline")
+    ap.add_argument("--holdout-family", help="E4: family whose classes the classifier never sees")
     ap.add_argument("--length", type=int, default=10, help="windows per chunk (L)")
     ap.add_argument("--eval-stride", type=int, default=None, help="scored windows per eval chunk (default L/2)")
     ap.add_argument("--batch", type=int, default=2, help="chunks per batch")
@@ -108,10 +137,18 @@ def main():
     store = GraphStore(a.store)
     classes = store.classes
     counts = store.class_counts("train")
+    held = holdout_classes(store.meta, a.holdout_family)
+    counts[held] = 0  # weight 0: never a training target
+    if held:
+        print("held out:", [classes[i] for i in held], flush=True)
     weight = torch.tensor(class_weights(counts, a.weight_power), dtype=torch.float32, device=device)
+    (run / "store_meta.json").write_text(json.dumps(
+        {k: store.meta[k] for k in ["classes", "class_family", "families", "numeric_features"]}
+        | {"store": str(a.store), "held_out_classes": [classes[i] for i in held]}, indent=1))
     print("train flows per class:", dict(zip(classes, counts.tolist())), flush=True)
 
-    train = WindowSequenceDataset(store, "train", a.length, random_offset=True, max_edges=a.max_edges, seed=a.seed)
+    train = WindowSequenceDataset(store, "train", a.length, random_offset=True, max_edges=a.max_edges, seed=a.seed,
+                                  drop_classes=held)
     model = make_model(store.meta, a).to(device)
     print(f"{sum(p.numel() for p in model.parameters()):,} parameters on {device}", flush=True)
     decay = [p for n, p in model.named_parameters() if p.ndim > 1 and "emb" not in n]
@@ -151,13 +188,14 @@ def main():
             sched.step()
             tot += float(loss)
             n += 1
-        val, _ = evaluate(model, store, "val", a, device, amp, classes)
+        val, _ = evaluate(model, store, "val", a, device, amp, classes, drop_classes=held)
         history.append({"epoch": epoch, "train_loss": tot / max(n, 1), "val_macro_f1": val["macro_f1"],
                         "val_macro_pr_auc": val.get("macro_pr_auc"), "seconds": round(time.time() - t0, 1)})
         print(json.dumps(history[-1]), flush=True)
         if val["macro_f1"] > best:
             best, bad = val["macro_f1"], 0
-            torch.save({"model": model.state_dict(), "config": vars(a), "meta": store.meta, "epoch": epoch},
+            torch.save({"kind": a.model, "model": model.state_dict(), "config": vars(a), "meta": store.meta,
+                        "epoch": epoch},
                        run / "best.pt")
         else:
             bad += 1

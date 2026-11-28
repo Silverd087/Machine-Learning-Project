@@ -29,3 +29,32 @@ def class_weights(counts, power=0.5):
     counts = np.asarray(counts, dtype=np.float64)
     w = np.where(counts > 0, np.maximum(counts, 1) ** -power, 0.0)
     return w / w[counts > 0].mean()
+
+
+def anomaly_report(y, score, thresholds, classes=None):
+    """Anomaly detection (benign = class 0): AUROC, FPR at 95% detection, and at each threshold the benign
+    false-positive rate, the attack detection rate and the flagged share of every class."""
+    from sklearn.metrics import roc_auc_score, roc_curve
+
+    is_att = y > 0
+    out = {}
+    if is_att.any() and (~is_att).any():
+        out["auroc"] = float(roc_auc_score(is_att, score))
+        fpr, tpr, _ = roc_curve(is_att, score)
+        out["fpr_at_95_detection"] = float(fpr[min(np.searchsorted(tpr, 0.95), len(fpr) - 1)])
+    name = (lambda k: classes[k]) if classes else str
+    out["thresholds"] = {}
+    for key, tau in thresholds.items():
+        flag = score > tau
+        out["thresholds"][key] = {
+            "tau": float(tau),
+            "benign_fpr": float(flag[~is_att].mean()) if (~is_att).any() else None,
+            "attack_detection": float(flag[is_att].mean()) if is_att.any() else None,
+            "flagged_share_per_class": {name(k): float(flag[y == k].mean()) for k in np.unique(y)},
+        }
+    return out
+
+
+def fpr_thresholds(benign_scores, fprs=(0.01, 0.05)):
+    """Score thresholds that flag the given share of benign (validation) flows."""
+    return {f"fpr_{f:g}": float(np.quantile(benign_scores, 1 - f)) for f in fprs}

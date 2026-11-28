@@ -50,6 +50,12 @@ def synthetic_clean(seed=0):
     df["Label"] = (df["Attack"] != "Benign").astype("int8")
     for c in NUMERIC:
         df[c] = rng.lognormal(3, 2, n).round().astype("int64")
+    # each attack gets its own feature signature, so models have something to learn (IPs are not features)
+    for k, (*_, name, _s, _d, _p) in enumerate(episodes):
+        m = (df["Attack"] == name).to_numpy()
+        df.loc[m, "IN_BYTES"] = rng.lognormal(9 + 1.5 * k, 0.2, m.sum()).round().astype("int64")
+        df.loc[m, "FLOW_DURATION_MILLISECONDS"] = rng.lognormal(1 + 2 * k, 0.2, m.sum()).round().astype("int64")
+        df.loc[m, "TCP_FLAGS"] = 2 + 16 * k
     df["PROTOCOL"] = rng.choice([6, 17], n).astype("int16")
     df["L7_PROTO"] = rng.choice([7.0, 5.0, 91.178, 0.0], n)
     df = df.sort_values("FLOW_START_MILLISECONDS", kind="stable").reset_index(drop=True)
