@@ -58,14 +58,17 @@ class TransformerBlock(nn.Module):
 
 
 def scatter_sum(src, index, n):
-    out = torch.zeros((n,) + src.shape[1:], dtype=src.dtype, device=src.device)
-    return out.index_add_(0, index, src)
+    """Sum rows of src into n groups. Accumulates in fp32: under mixed precision a busy host (a DDoS victim gets
+    ~10k flows per window) would overflow or lose precision in fp16."""
+    out = torch.zeros((n,) + src.shape[1:], dtype=torch.float32, device=src.device)
+    return out.index_add_(0, index, src.float())
 
 
 def scatter_mean(src, index, n, count=None):
     if count is None:
-        count = scatter_sum(torch.ones_like(index, dtype=src.dtype), index, n)
-    return scatter_sum(src, index, n) / count.clamp(min=1).unsqueeze(-1).to(src.dtype)
+        count = scatter_sum(torch.ones_like(index, dtype=torch.float32), index, n)
+    mean = scatter_sum(src, index, n) / count.float().clamp(min=1).unsqueeze(-1)
+    return mean.to(src.dtype)
 
 
 def to_dense(x, group, n_groups):

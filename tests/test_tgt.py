@@ -110,3 +110,29 @@ def test_training_script_end_to_end(store_dir, tmp_path):
     s = GraphStore(store_dir)
     np.testing.assert_array_equal(p["row"], np.sort(s.row[s.flow_index("test")]))
     np.testing.assert_allclose(p["prob"].astype(np.float32).sum(1), 1, atol=1e-2)
+
+
+def test_models_run_under_autocast(store):
+    """The GPU path trains with fp16 autocast; bf16 autocast on CPU exercises the same mixed-dtype code paths."""
+    from baselines_nn import BiLSTMBaseline, FlowTransformer
+    from cvae import ConditionalVAE
+    from sequences import host_context
+
+    m = store.meta
+    b = collate([WindowSequenceDataset(store, "train", length=4)[i] for i in range(2)])
+    models = [model_for(store).train(),
+              BiLSTMBaseline(len(m["numeric_features"]), m["cat_cardinality"], len(m["classes"]), d=16).train(),
+              FlowTransformer(len(m["numeric_features"]), m["cat_cardinality"], len(m["classes"]), d=16).train()]
+    for model in models:
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            logits = model(b)["logits"]
+        loss = F.cross_entropy(logits.float(), b["y_attack"])
+        loss.backward()
+        assert torch.isfinite(loss)
+    vae = ConditionalVAE(len(m["numeric_features"]), 7 + 2 * len(m["numeric_features"]), m["cat_cardinality"][:2],
+                         latent=4, hidden=16)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        loss, _, _ = vae.loss(b["x_num"], b["x_cat"][:, :2], host_context(b))
+        s, _, _ = vae.score(b["x_num"], b["x_cat"][:, :2], host_context(b))
+    loss.backward()
+    assert torch.isfinite(loss) and s.dtype == torch.float32 and torch.isfinite(s).all()
