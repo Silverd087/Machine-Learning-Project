@@ -200,6 +200,7 @@ evaluation, predict reproduces training outputs, cross-dataset store, benchmark,
 - [x] Temporal Graph Transformer, conditional VAE, decision logic (code and tests)
 - [x] Baselines: Random Forest, XGBoost, BiLSTM, per-flow Transformer (code and tests)
 - [x] Experiment scripts for E1–E5, Streamlit demo (tested on synthetic data)
-- [ ] Training runs on the real data and E1–E5 results
+- [x] First training run on the real data: E1 for the Graph Transformer and the VAE (`reports/results/e1/`)
+- [ ] Baselines, E2–E5 runs
 - [ ] Multimodal packet branch (needs the CIC-IDS2017 PCAPs; go/no-go December 4)
 - [ ] Report
