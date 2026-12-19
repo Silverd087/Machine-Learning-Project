@@ -6,16 +6,30 @@ Per flow, with p = classifier probabilities, s = VAE anomaly score, tau = VAE th
   benign          otherwise
 
 The proposal's rule keeps a flow benign when the classifier is confident it is benign, even if s > tau. An attack
-family the classifier never saw is likely to be called benign with confidence, so E4 also reports the variant
-override_benign=True, where s > tau turns a confident "benign" into an unknown attack.
+family the classifier never saw is likely to be called benign with confidence, so E4 also reports two variants:
+  override_benign=True            s > tau turns ANY "benign" top class into an unknown attack
+  override_benign=True, p_high<1  s > tau escalates a benign top class to unknown ONLY when the classifier is
+                                  not highly confident (p_top < p_high) -- the "gated" rule
+
+The gated rule exists because the blunt override escalates every anomalous benign, including the ones the
+classifier is (correctly) very sure about, which floods benign false positives (E1: benign FPR and host false
+alerts rise sharply). Gating on classifier confidence keeps the unseen-attack recall of the override while
+only overriding benigns the classifier was unsure of, so the cost in benign FPR is far smaller.
 """
 import numpy as np
 
 BENIGN, KNOWN, UNKNOWN = 0, 1, 2
 DECISIONS = ["benign", "known_attack", "unknown_attack"]
+P_HIGH_DEFAULT = 0.9  # gated rule: a benign top class with p_top >= this is trusted, never overridden by the VAE
 
 
-def decide(prob, score, tau, p_min=0.5, override_benign=False, benign_class=0):
+def decide(prob, score, tau, p_min=0.5, override_benign=False, p_high=None, benign_class=0):
+    """Combine classifier probabilities and the VAE score into a per-flow decision.
+
+    override_benign=False            proposal rule (a confident benign is never overridden by the VAE)
+    override_benign=True, p_high=None   full override (any anomalous benign becomes unknown)
+    override_benign=True, p_high<1.0    gated override (escalate a benign only when p_top < p_high)
+    """
     prob = np.asarray(prob, np.float32)
     top = prob.argmax(1)
     p_top = prob.max(1)
@@ -23,7 +37,10 @@ def decide(prob, score, tau, p_min=0.5, override_benign=False, benign_class=0):
     known = (top != benign_class) & (p_top > p_min)
     unknown = anomalous & (p_top < p_min)
     if override_benign:
-        unknown |= anomalous & (top == benign_class)
+        escalate = anomalous & (top == benign_class)
+        if p_high is not None:
+            escalate &= p_top < p_high  # trust a high-confidence benign, override only the uncertain ones
+        unknown |= escalate
     unknown &= ~known
     decision = np.where(known, KNOWN, np.where(unknown, UNKNOWN, BENIGN)).astype(np.int8)
     return decision, known & anomalous, top

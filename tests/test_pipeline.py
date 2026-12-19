@@ -81,6 +81,14 @@ def test_decision_rules():
     assert high.tolist() == [False, False, False, True, False, False]
     d, _, _ = decide(prob, score, tau=1.0, override_benign=True)
     assert d.tolist() == [BENIGN, UNKNOWN, KNOWN, KNOWN, UNKNOWN, BENIGN]
+    # gated override: a very confident benign (p_top = 0.9) is trusted, not escalated by the VAE
+    d, _, _ = decide(prob, score, tau=1.0, override_benign=True, p_high=0.9)
+    assert d.tolist() == [BENIGN, BENIGN, KNOWN, KNOWN, UNKNOWN, BENIGN]
+    # but a less-confident anomalous benign (p_top = 0.7 < 0.9) is escalated to unknown
+    prob2 = prob.copy()
+    prob2[1] = [0.7, 0.3, 0.0]
+    d, _, _ = decide(prob2, score, tau=1.0, override_benign=True, p_high=0.9)
+    assert d[1] == UNKNOWN
 
 
 def test_host_alerts_by_hand():
@@ -215,6 +223,36 @@ def test_streamlit_app(runs, tmp_path):
     at.button[0].click().run()
     assert not at.exception, at.exception
     assert [m.label for m in at.metric][:2] == ["Flows", "Known attacks"]
+
+
+def test_aggregate(tmp_path):
+    import aggregate
+
+    runs = tmp_path / "runs"
+    for name, mf1 in [("tgt", 0.75), ("rf", 0.70)]:
+        (runs / name).mkdir(parents=True)
+        (runs / name / "metrics_test.json").write_text(json.dumps(
+            {"accuracy": 0.99, "macro_f1": mf1, "binary_f1": 0.94, "macro_pr_auc": 0.82}))
+    (runs / "eval" / "tgt").mkdir(parents=True)
+    (runs / "eval" / "tgt" / "report.json").write_text(json.dumps({
+        "classifier": {"macro_f1": 0.75}, "classifier_family": {"macro_f1": 0.88}, "vae": {"auroc": 0.77},
+        "held_out_classes": [], "decision": {"fpr_0.01/gated": {
+            "precision": 0.90, "recall": 0.98, "f1": 0.94, "benign_fpr": 0.01, "held_out": None,
+            "hosts": {"alert_precision": 0.44, "false_alerts_per_hour": 97.0}}}}))
+    (runs / "eval" / "wo_brute").mkdir(parents=True)
+    (runs / "eval" / "wo_brute" / "report.json").write_text(json.dumps({
+        "classifier_family": {"macro_f1": 0.8}, "vae": {"auroc": 0.77}, "held_out_classes": ["FTP-BruteForce"],
+        "decision": {"fpr_0.01/gated": {
+            "precision": 0.5, "recall": 0.6, "f1": 0.55, "benign_fpr": 0.02,
+            "held_out": {"flows": 100, "detected": 0.42},
+            "hosts": {"alert_precision": 0.1, "false_alerts_per_hour": 5.0}}}}))
+    (runs / "e5_efficiency.json").write_text(json.dumps(
+        [{"kind": "tgt", "parameters": 2_100_000, "ms_per_window": 10.0, "flows_per_second": 300.0,
+          "peak_memory_mb": 500.0}]))
+    md, out = aggregate.build(runs, runs / "e5_efficiency.json")
+    assert len(out["models"]) == 2 and {m["model"] for m in out["models"]} == {"tgt", "rf"}
+    assert out["evaluations"]["wo_brute"]["held_out_classes"] == ["FTP-BruteForce"]
+    assert "0.4200" in md and "2,100,000" in md  # held-out detection and E5 row rendered
 
 
 def pd_day(df):

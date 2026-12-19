@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 from sklearn.metrics import f1_score
 
-from decision import DECISIONS, decide, detection_report, host_alerts
+from decision import DECISIONS, P_HIGH_DEFAULT, decide, detection_report, host_alerts
 from graphs import GraphStore
 from metrics import anomaly_report, classification_report
 
@@ -29,7 +29,7 @@ def family_report(true_fam, pred_fam):
                                                        zero_division=0).astype(float).tolist()))}
 
 
-def evaluate(store, preds, scores, thresholds, clf_meta, min_flows=1):
+def evaluate(store, preds, scores, thresholds, clf_meta, min_flows=1, p_high=P_HIGH_DEFAULT):
     row, y, prob = preds["row"], preds["y"].astype(np.int64), preds["prob"].astype(np.float32)
     if not np.array_equal(row, scores["row"]):
         raise ValueError("classifier predictions and VAE scores cover different flows")
@@ -53,9 +53,11 @@ def evaluate(store, preds, scores, thresholds, clf_meta, min_flows=1):
 
     win, src_host, _ = store.hosts_of(idx)
     rep["decision"] = {}
+    rules = [("proposal", {}), ("override_benign", {"override_benign": True}),
+             ("gated", {"override_benign": True, "p_high": p_high})]
     for key, tau in thresholds.items():
-        for mode, override in [("proposal", False), ("override_benign", True)]:
-            d, high, _ = decide(prob, score, tau, override_benign=override)
+        for mode, kw in rules:
+            d, high, _ = decide(prob, score, tau, **kw)
             r = detection_report(y, d, high, store.classes, held)
             _, r["hosts"] = host_alerts(win, src_host, d != 0, y > 0, min_flows)
             rep["decision"][f"{key}/{mode}"] = r
@@ -94,6 +96,8 @@ def main():
     ap.add_argument("--preds", help="classifier predictions (default: <classifier>/preds_<split>.npz)")
     ap.add_argument("--scores", help="VAE scores (default: <vae>/scores_<split>.npz)")
     ap.add_argument("--min-flows", type=int, default=1, help="flagged flows needed for a host alert")
+    ap.add_argument("--p-high", type=float, default=P_HIGH_DEFAULT,
+                    help="gated rule: trust a benign top class with p_top >= this (never VAE-overridden)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -103,7 +107,7 @@ def main():
     scores = np.load(a.scores or vae / f"scores_{a.split}.npz")
     thresholds = json.loads((vae / "thresholds.json").read_text())
     clf_meta = json.loads((clf / "store_meta.json").read_text())
-    rep = evaluate(store, preds, scores, thresholds, clf_meta, a.min_flows)
+    rep = evaluate(store, preds, scores, thresholds, clf_meta, a.min_flows, a.p_high)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps(rep, indent=1))
