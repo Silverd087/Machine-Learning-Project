@@ -1,8 +1,13 @@
 """Train the conditional VAE on benign training flows, set thresholds on benign validation flows, score val/test.
 
-The VAE never sees an attack label: training uses benign flows only and model selection uses the mean
-anomaly score (negative ELBO) of benign validation flows. Thresholds target false-positive rates of 1% and 5%
-on benign validation flows (proposal section 5).
+The VAE never sees an attack label during training (benign flows only). Model selection, however, picks the
+checkpoint with the highest validation AUROC (benign vs. attack separation on the anomaly score), NOT the
+lowest benign reconstruction error. Selecting on benign reconstruction optimises how well the model copies
+benign traffic, which a high-capacity conditional decoder also does for attacks -- it drives benign error down
+without buying separation (empirically: AUROC ~0.77, the VAE adds nothing to the decision). AUROC selection
+targets the quantity the detector is actually judged on. Using the labelled validation split for *selection*
+(not training) is standard practice for anomaly detectors, and the thresholds already require those labels.
+Thresholds still target 1% and 5% false-positive rates on benign validation flows (proposal section 5).
 
 Usage:
     python src/train_cvae.py data/graphs/cicids2018 runs/cvae
@@ -17,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from sklearn.metrics import roc_auc_score
 from torch.utils.data import DataLoader
 
 from cvae import ConditionalVAE
@@ -88,7 +94,7 @@ def main():
     scaler = torch.amp.GradScaler(enabled=amp)
     gen = torch.Generator(device="cpu").manual_seed(a.seed)
 
-    history, best, bad, step, beta = [], float("inf"), 0, 0, 0.0
+    history, best, bad, step, beta = [], float("-inf"), 0, 0, 0.0
     steps_per_epoch = None
     for epoch in range(a.epochs):
         t0 = time.time()
@@ -119,16 +125,23 @@ def main():
             n += 1
         val = score_split(model, store, "val", device, a.windows_per_batch, a.workers, amp)
         val_benign = float(val["score"][val["y"] == 0].mean())
+        is_att = val["y"] > 0
+        both = bool(is_att.any() and (~is_att).any())
+        val_auroc = float(roc_auc_score(is_att, val["score"])) if both else float("nan")
+        val_auroc_recon = float(roc_auc_score(is_att, val["recon"])) if both else float("nan")
+        # select on separation (AUROC), not benign reconstruction; fall back to -benign_score if val has no attacks
+        select_metric = val_auroc if val_auroc == val_auroc else -val_benign
         history.append({"epoch": epoch, "beta": beta, "train_loss": tot[0] / max(n, 1),
                         "train_recon": tot[1] / max(n, 1), "train_kl": tot[2] / max(n, 1),
-                        "val_benign_score": val_benign, "seconds": round(time.time() - t0, 1)})
+                        "val_benign_score": val_benign, "val_auroc": val_auroc,
+                        "val_auroc_recon_only": val_auroc_recon, "seconds": round(time.time() - t0, 1)})
         print(json.dumps(history[-1]), flush=True)
         (run / "history.json").write_text(json.dumps(history, indent=1))
         # select only once the KL term has its full weight, so scores of different epochs are comparable
         if beta < 1.0:
             continue
-        if val_benign < best:
-            best, bad = val_benign, 0
+        if select_metric > best:
+            best, bad = select_metric, 0
             torch.save({"kind": "cvae", "model": model.state_dict(), "config": vars(a), "meta": store.meta,
                         "epoch": epoch}, run / "best.pt")
         else:
@@ -150,8 +163,12 @@ def main():
     for sp, s in scores.items():
         np.savez_compressed(run / f"scores_{sp}.npz", **s)
         rep = anomaly_report(s["y"], s["score"], thresholds, store.classes)
+        is_att = s["y"] > 0
+        if is_att.any() and (~is_att).any():  # diagnostic: does recon alone separate better than recon+KL?
+            rep["auroc_recon_only"] = float(roc_auc_score(is_att, s["recon"]))
         (run / f"metrics_{sp}.json").write_text(json.dumps(rep, indent=1))
-        print(f"{sp}: AUROC {rep.get('auroc', float('nan')):.4f}, FPR@95%det "
+        print(f"{sp}: AUROC {rep.get('auroc', float('nan')):.4f} (recon-only "
+              f"{rep.get('auroc_recon_only', float('nan')):.4f}), FPR@95%det "
               f"{rep.get('fpr_at_95_detection', float('nan')):.4f}", flush=True)
 
 
