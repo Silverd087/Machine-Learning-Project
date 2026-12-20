@@ -9,7 +9,8 @@ See `CS495_Deliverable1_Project_Proposal.docx` for the full proposal.
 ```
 notebooks/
   Deliverable2_Dataset_Preprocessing.ipynb   acquisition, cleaning, labeling, EDA, split, scaling
-  Train_on_GPU_Colab.ipynb                   graphs, training and evaluation on a Colab GPU
+  Train_on_GPU_Colab.ipynb                   graphs, training and evaluation on a Colab GPU (E1 only)
+  Full_Run_Colab.ipynb                       every experiment E1-E5 on Colab, resumable, results saved to Drive
 src/                      reusable modules (the notebook embeds identical copies of the first three)
   cleaning.py             load + clean_netflow() + label taxonomy
   splits.py               leakage-safe per-episode temporal split on 60 s windows
@@ -28,9 +29,13 @@ src/                      reusable modules (the notebook embeds identical copies
   predict.py              run any checkpoint on any store (cross-dataset, E3)
   benchmark.py            latency per window and peak memory (E5)
   metrics.py              macro F1, per-class P/R, confusion matrix, PR-AUC, AUROC, thresholds
-  pipeline.py             CSV -> cleaning -> graphs -> models -> decisions (used by the app)
+  pipeline.py             CSV -> cleaning -> graphs -> both models -> gate (used by the app and the API)
+  make_demo_sample.py     cut a small demo CSV out of the test period
   clean_like_training.py  clean another NetFlow-v3 CSV with the training constant columns (E3)
-app/streamlit_app.py      demo: upload a NetFlow CSV, get flow labels, anomaly scores and host alerts
+app/
+  streamlit_app.py        dashboard: experiment results, live detection, inference API client
+  results.py, network.py  its result charts and traffic graph
+  api.py                  inference API (FastAPI)
 tests/                    unit and end-to-end tests on synthetic NetFlow data (pytest)
 reports/
   cleaning_report.json    cleaning numbers
@@ -169,14 +174,29 @@ store for development runs.
 
 ## Demo
 
+Needs the trained checkpoints `runs/tgt/best.pt` and `runs/cvae/best.pt`, and the metric files in `runs/` for the
+results page (`runs.zip` from `Full_Run_Colab.ipynb` has the metrics but not the checkpoints; copy those from Drive).
+
 ```bash
-streamlit run app/streamlit_app.py
+# once: a small CSV from the test period (12 windows, about 40,000 flows)
+python src/make_demo_sample.py data/processed/NF-CICIDS2018-v3_clean.parquet \
+    data/processed/windows_60s_splits.parquet data/demo/demo_flows.csv
+
+python -m streamlit run app/streamlit_app.py            # dashboard
+python -m uvicorn app.api:app --port 8010               # API, in a second terminal; docs at /docs
 ```
 
-Upload a NetFlow-v3 CSV (or give a path for large files). The app cleans it with the training constant
-columns, builds the window graphs with the training scaler and vocabularies (read from the checkpoint), runs
-the Graph Transformer and the VAE, and shows per-flow decisions, anomaly scores, host alerts and, when the CSV
-has labels, precision and recall. Defaults: `runs/tgt/best.pt` and `runs/cvae/best.pt`.
+- **Experiment results**: model comparison, ablations, per-class F1, confusion matrix, VAE, gate rules, held-out
+  families and efficiency, read from `runs/`. Experiments without results yet are marked as missing.
+- **Live detection**: for every flow, the classifier's decision, the VAE's decision and the gate's final verdict with
+  the reason; the traffic graph of any 60 s window coloured by either model, the gate or the true label; host alerts.
+  Changing the gate settings does not run the models again.
+- **Inference API**: `POST /predict` (JSON) and `POST /predict/csv` return the same three decisions per flow. Send
+  whole windows: the Graph Transformer reads a flow in the context of its window and the windows before it.
+
+The gate (`decision.py`, default rule `gated`) makes a flow a *known attack* when the classifier names an attack with
+p > 0.5. Otherwise, when the VAE score is above its threshold, it is an *unknown attack* if the classifier is unsure
+(p < 0.5) or calls it benign with p < 0.9. Everything else is benign.
 
 ## Tests
 
@@ -199,7 +219,7 @@ evaluation, predict reproduces training outputs, cross-dataset store, benchmark,
 - [x] Graph and sequence construction (with unit tests)
 - [x] Temporal Graph Transformer, conditional VAE, decision logic (code and tests)
 - [x] Baselines: Random Forest, XGBoost, BiLSTM, per-flow Transformer (code and tests)
-- [x] Experiment scripts for E1–E5, Streamlit demo (tested on synthetic data)
+- [x] Experiment scripts for E1–E5, dashboard and inference API (tested on synthetic data)
 - [ ] Training runs on the real data and E1–E5 results
 - [ ] Multimodal packet branch (needs the CIC-IDS2017 PCAPs; go/no-go December 4)
 - [ ] Report

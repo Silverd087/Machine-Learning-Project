@@ -1,7 +1,11 @@
-"""End-to-end analysis of a NetFlow CSV with trained checkpoints (used by the Streamlit app, app/streamlit_app.py).
+"""End-to-end analysis of NetFlow records with trained checkpoints (used by app/streamlit_app.py and app/api.py).
 
 CSV -> clean_netflow (training constant columns) -> graph store (training scaler and vocabularies, taken from the
 checkpoint) -> Graph Transformer probabilities + VAE scores -> decision per flow -> host-level alerts.
+
+Two steps, so the decision settings can change without running the models again:
+  score_flows()  runs both models and returns their raw outputs
+  apply_gate()   turns those outputs into the classifier verdict, the VAE verdict and the combined final verdict
 
 The CSV needs the NetFlow-v3 columns used in training. Label / Attack columns are optional: when present the
 result also carries the true labels so the app can show detection metrics.
@@ -18,10 +22,13 @@ import torch
 
 import predict
 from cleaning import clean_netflow
-from decision import DECISIONS, decide, host_alerts
+from decision import DECISIONS, P_HIGH_DEFAULT, decide, host_alerts
 from graphs import GraphStore, build_store, scaler_from_meta
 
 REPO = Path(__file__).resolve().parents[1]
+P_MIN = 0.5
+RULES = {"proposal": {"override_benign": False}, "override_benign": {"override_benign": True},
+         "gated": {"override_benign": True, "p_high": P_HIGH_DEFAULT}}
 
 
 def training_constant_columns(report=REPO / "reports" / "cleaning_report.json"):
@@ -43,9 +50,8 @@ def load_raw(src):
     return df, has_labels
 
 
-def analyze(src, classifier_ckpt, vae_ckpt, threshold="fpr_0.01", override_benign=False, min_flows=1,
-            constant_cols=None, workdir=None, device="cpu"):
-    """Return (flows DataFrame, host alerts DataFrame, summary dict)."""
+def score_flows(src, classifier_ckpt, vae_ckpt, constant_cols=None, workdir=None, device="cpu"):
+    """Run both models on raw NetFlow records (CSV path, file object or DataFrame); no decision is taken here."""
     ck_c = torch.load(classifier_ckpt, map_location="cpu", weights_only=False)
     ck_v = torch.load(vae_ckpt, map_location="cpu", weights_only=False)
     if "thresholds" not in ck_v:
@@ -57,8 +63,10 @@ def analyze(src, classifier_ckpt, vae_ckpt, threshold="fpr_0.01", override_benig
     missing = [c for c in need if c not in df.columns]
     if missing:
         raise ValueError(f"CSV is missing columns used by the model: {missing}")
-    clean, rep = clean_netflow(df, constant_cols=training_constant_columns() if constant_cols is None
-                               else constant_cols)
+    clean, _ = clean_netflow(df, constant_cols=training_constant_columns() if constant_cols is None
+                             else constant_cols)
+    if len(clean) == 0:
+        raise ValueError("no usable flows: every row has missing values")
     tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True) if workdir is None else None
     wd = Path(workdir or tmp.name)
     wd.mkdir(parents=True, exist_ok=True)
@@ -69,40 +77,93 @@ def analyze(src, classifier_ckpt, vae_ckpt, threshold="fpr_0.01", override_benig
                                    reference=wd / "ref", split_all="test"))
     _, p = predict.run(classifier_ckpt, store, "test", device)
     _, s = predict.run(vae_ckpt, store, "test", device)
-    tau = ck_v["thresholds"][threshold]
-    prob = p["prob"].astype(np.float32)
-    dec, high, top = decide(prob, s["score"], tau, override_benign=override_benign)
 
-    idx = store.index_of_rows(p["row"])
-    win, src_h, dst_h = store.hosts_of(idx)
-    hosts = np.array(store.hosts())
+    win, src_h, _ = store.hosts_of(store.index_of_rows(p["row"]))
     c = clean.iloc[p["row"]].reset_index(drop=True)
     flows = pd.DataFrame({
         "start": pd.to_datetime(c["FLOW_START_MILLISECONDS"], unit="ms"),
-        "src": hosts[src_h], "src_port": c["L4_SRC_PORT"].to_numpy(), "dst": hosts[dst_h],
-        "dst_port": c["L4_DST_PORT"].to_numpy(), "predicted_class": np.array(meta["classes"])[top],
-        "p_class": prob.max(1), "anomaly_score": s["score"], "decision": np.array(DECISIONS)[dec],
-        "high_anomaly": high})
+        "src": c["IPV4_SRC_ADDR"].astype(str).to_numpy(), "src_port": c["L4_SRC_PORT"].to_numpy(),
+        "dst": c["IPV4_DST_ADDR"].astype(str).to_numpy(), "dst_port": c["L4_DST_PORT"].to_numpy()})
     if has_labels:
         flows["true_label"] = c["Attack"].astype(str).to_numpy()
-    flagged = dec != 0
-    truth = (c["Label"].to_numpy() > 0) if has_labels else np.zeros(len(c), bool)
-    table, hs = host_alerts(win, src_h, flagged, truth, min_flows)
-    alerts = pd.DataFrame({"window_start": pd.to_datetime(store.window_id[table["window"]] * store.meta["window_ms"],
-                                                          unit="ms"),
-                           "host": hosts[table["host"]], "flagged_flows": table["flagged_flows"]})
-    if has_labels:
-        alerts["attack_flows"] = table["attack_flows"]
-    alerts = alerts[table["alert"]].sort_values(["window_start", "flagged_flows"], ascending=[True, False])
-    summary = {"flows_in": int(len(df)), "flows_after_cleaning": int(len(clean)), "windows": len(store),
-               "threshold": threshold, "tau": float(tau), "override_benign": override_benign,
-               "decisions": flows["decision"].value_counts().to_dict(), "high_anomaly": int(high.sum()),
-               "host_alerts": int(len(alerts)), "has_labels": has_labels}
-    if has_labels:
-        tp, fp, fn = int((flagged & truth).sum()), int((flagged & ~truth).sum()), int((~flagged & truth).sum())
-        summary.update({"precision": tp / max(tp + fp, 1), "recall": tp / max(tp + fn, 1),
-                        "alert_precision": hs["alert_precision"]})
+    out = {"flows": flows, "prob": p["prob"].astype(np.float32), "score": np.asarray(s["score"], np.float32),
+           "window": win, "src_host": src_h, "hosts": np.array(store.hosts()),
+           "window_start": pd.to_datetime(store.window_id * store.meta["window_ms"], unit="ms"),
+           "classes": list(meta["classes"]), "thresholds": ck_v["thresholds"], "flows_in": int(len(df)),
+           "truth": (c["Label"].to_numpy() > 0) if has_labels else None}
     if tmp is not None:
         del store
         tmp.cleanup()  # on Windows files still memory-mapped are left for the OS to remove
+    return out
+
+
+REASONS = [
+    "Classifier names an attack with more than 50% confidence; the VAE also finds the flow anomalous",
+    "Classifier names an attack with more than 50% confidence; the VAE finds the flow normal",
+    "Classifier is unsure and the VAE finds the flow anomalous",
+    "Classifier leans benign but is not confident enough, and the VAE finds the flow anomalous",
+    "VAE finds the flow anomalous, but the classifier's benign call is trusted",
+    "Classifier is unsure and the VAE finds the flow normal",
+    "Both models find the flow benign",
+]
+
+
+def explain(top, p_top, anomalous, decision):
+    """Index into REASONS: why the gate gave each flow its final verdict."""
+    known, unknown = decision == 1, decision == 2
+    return np.select(
+        [known & anomalous, known, unknown & (p_top < P_MIN), unknown, (top == 0) & anomalous,
+         (top != 0) | (p_top < P_MIN)], [0, 1, 2, 3, 4, 5], 6)
+
+
+def apply_gate(scored, threshold="fpr_0.01", rule="gated", p_high=None, min_flows=1):
+    """Combine the raw model outputs. Returns (flows DataFrame, host alerts DataFrame, summary dict).
+
+    Per flow: classifier_verdict (its top class alone), vae_verdict (score against the threshold alone) and
+    decision, the final verdict of the rule in decision.py. p_high only applies to the gated rule."""
+    if rule not in RULES:
+        raise ValueError(f"unknown rule {rule!r}; choose from {list(RULES)}")
+    if threshold not in scored["thresholds"]:
+        raise ValueError(f"unknown threshold {threshold!r}; choose from {list(scored['thresholds'])}")
+    kw = dict(RULES[rule])
+    if rule == "gated" and p_high is not None:
+        kw["p_high"] = p_high
+    tau, prob, score = scored["thresholds"][threshold], scored["prob"], scored["score"]
+    dec, high, top = decide(prob, score, tau, p_min=P_MIN, **kw)
+    p_top, anomalous = prob.max(1), score > tau
+    flows = scored["flows"].assign(
+        predicted_class=np.array(scored["classes"])[top], p_class=p_top,
+        classifier_verdict=np.where(top != 0, "attack", "benign"),
+        anomaly_score=score, vae_verdict=np.where(anomalous, "anomalous", "normal"),
+        decision=np.array(DECISIONS)[dec], high_anomaly=high,
+        reason=np.array(REASONS)[explain(top, p_top, anomalous, dec)], window=scored["window"])
+
+    flagged, has_labels = dec != 0, scored["truth"] is not None
+    truth = scored["truth"] if has_labels else np.zeros(len(flows), bool)
+    table, hs = host_alerts(scored["window"], scored["src_host"], flagged, truth, min_flows)
+    alerts = pd.DataFrame({"window_start": scored["window_start"][table["window"]],
+                           "host": scored["hosts"][table["host"]], "flagged_flows": table["flagged_flows"]})
+    if has_labels:
+        alerts["attack_flows"] = table["attack_flows"]
+    alerts = alerts[table["alert"]].sort_values(["window_start", "flagged_flows"], ascending=[True, False])
+    summary = {"flows_in": scored["flows_in"], "flows_after_cleaning": len(flows),
+               "windows": len(scored["window_start"]), "threshold": threshold, "tau": float(tau), "rule": rule,
+               "p_high": kw.get("p_high"), "decisions": flows["decision"].value_counts().to_dict(),
+               "classifier_attacks": int((top != 0).sum()), "vae_anomalies": int(anomalous.sum()),
+               "high_anomaly": int(high.sum()), "host_alerts": int(len(alerts)), "has_labels": has_labels}
+    if has_labels:
+        def quality(flag):
+            tp, fp, fn = int((flag & truth).sum()), int((flag & ~truth).sum()), int((~flag & truth).sum())
+            return {"precision": tp / max(tp + fp, 1), "recall": tp / max(tp + fn, 1), "missed_attacks": fn,
+                    "false_alarms": fp}
+        summary["quality"] = {"classifier": quality(top != 0), "vae": quality(anomalous), "final": quality(flagged)}
+        summary.update({k: summary["quality"]["final"][k] for k in ["precision", "recall"]})
+        summary["alert_precision"] = hs["alert_precision"]
     return flows, alerts.reset_index(drop=True), summary
+
+
+def analyze(src, classifier_ckpt, vae_ckpt, threshold="fpr_0.01", rule="gated", p_high=None, min_flows=1,
+            constant_cols=None, workdir=None, device="cpu"):
+    """score_flows() then apply_gate()."""
+    scored = score_flows(src, classifier_ckpt, vae_ckpt, constant_cols, workdir, device)
+    return apply_gate(scored, threshold, rule, p_high, min_flows)

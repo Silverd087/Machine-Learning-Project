@@ -199,16 +199,73 @@ def test_app_pipeline(runs, tmp_path, labelled):
         df = df.drop(columns=["Label", "Attack", "Family"])
     df.to_csv(tmp_path / "flows.csv", index=False)
     flows, alerts, summary = analyze(tmp_path / "flows.csv", runs / "tgt" / "best.pt", runs / "cvae" / "best.pt",
-                                     threshold="fpr_0.05", override_benign=True, constant_cols=[])
+                                     threshold="fpr_0.05", rule="override_benign", constant_cols=[])
     assert len(flows) == summary["flows_after_cleaning"] == len(df)
     assert set(flows["decision"]) <= {"benign", "known_attack", "unknown_attack"}
     assert flows["start"].is_monotonic_increasing
     assert summary["has_labels"] == labelled and ("true_label" in flows) == labelled
     assert summary["host_alerts"] == len(alerts)
+    assert summary["classifier_attacks"] == (flows["classifier_verdict"] == "attack").sum()
+    assert summary["vae_anomalies"] == (flows["vae_verdict"] == "anomalous").sum()
+    # full override: every anomalous flow the classifier calls benign ends as an unknown attack
+    m = (flows["vae_verdict"] == "anomalous") & (flows["classifier_verdict"] == "benign")
+    assert (flows.loc[m, "decision"] == "unknown_attack").all()
     if labelled:
         assert 0 <= summary["precision"] <= 1
         # the cleaned rows line up with the CSV rows they came from
         assert sorted(flows["true_label"].unique()) == sorted(df["Attack"].astype(str).unique())
+
+
+def test_gate_reasons():
+    """Each verdict comes with the reason that matches the branch of the rule that produced it."""
+    import pandas as pd
+
+    from pipeline import REASONS, apply_gate
+
+    prob = np.array([[.1, .9], [.1, .9], [.45, .40], [.7, .3], [.95, .05], [.4, .45], [.95, .05]], np.float32)
+    score = np.array([5, 0, 5, 5, 5, 0, 0], np.float32)
+    n = len(prob)
+    scored = {"flows": pd.DataFrame({"src": ["a"] * n}), "prob": prob, "score": score, "truth": None,
+              "window": np.zeros(n, int), "src_host": np.zeros(n, int), "hosts": np.array(["a"]), "flows_in": n,
+              "window_start": pd.to_datetime([0], unit="ms"), "classes": ["Benign", "Bot"],
+              "thresholds": {"fpr_0.01": 1.0}}
+    flows, _, s = apply_gate(scored, rule="gated")
+    assert [REASONS.index(r) for r in flows["reason"]] == list(range(7))
+    assert flows["decision"].tolist() == ["known_attack"] * 2 + ["unknown_attack"] * 2 + ["benign"] * 3
+    assert s["classifier_attacks"] == 3 and s["vae_anomalies"] == 4 and "quality" not in s
+    assert apply_gate(scored, rule="proposal")[0]["decision"][3] == "benign"
+    assert apply_gate(scored, rule="gated", p_high=0.99)[0]["decision"][4] == "unknown_attack"
+    with pytest.raises(ValueError):
+        apply_gate(scored, rule="nope")
+
+
+def test_api(runs, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    sys.path.insert(0, str(ROOT / "app"))
+    import api
+
+    client = TestClient(api.app)
+    monkeypatch.setenv("NIDS_CLASSIFIER", str(tmp_path / "none.pt"))
+    assert client.get("/health").json()["ready"] is False
+    df = synthetic_clean(seed=5).head(300).drop(columns=["Label", "Attack", "Family"])
+    assert client.post("/predict/csv", content=df.to_csv(index=False)).status_code == 503
+    monkeypatch.setenv("NIDS_CLASSIFIER", str(runs / "tgt" / "best.pt"))
+    monkeypatch.setenv("NIDS_VAE", str(runs / "cvae" / "best.pt"))
+    assert client.get("/health").json()["ready"] is True
+    r = client.post("/predict/csv", params={"rule": "gated", "threshold": "fpr_0.05"}, content=df.to_csv(index=False))
+    assert r.status_code == 200, r.text
+    res = r.json()["results"]
+    assert len(res) == r.json()["summary"]["flows_after_cleaning"] == len(df)
+    for x in res:
+        assert x["classifier"]["verdict"] == ("benign" if x["classifier"]["predicted_class"] == "Benign" else "attack")
+        assert x["vae"]["verdict"] in {"normal", "anomalous"}
+        assert x["final"]["verdict"] in {"benign", "known_attack", "unknown_attack"} and x["final"]["reason"]
+    j = client.post("/predict", json={"flows": json.loads(df.to_json(orient="records")), "threshold": "fpr_0.05"})
+    assert j.status_code == 200 and j.json()["results"] == res  # JSON and CSV agree
+    assert client.post("/predict", json={"flows": [{"IN_BYTES": 1}]}).status_code == 422
+    assert client.post("/predict", json={"flows": []}).status_code == 422
+    assert client.post("/predict/csv", content="").status_code == 422
 
 
 def test_streamlit_app(runs, tmp_path):
@@ -217,12 +274,46 @@ def test_streamlit_app(runs, tmp_path):
     df = synthetic_clean(seed=3)
     df[pd_day(df) == "2018-02-14"].to_csv(tmp_path / "flows.csv", index=False)
     at = AppTest.from_file(str(ROOT / "app" / "streamlit_app.py"), default_timeout=300).run()
+    assert not at.exception, at.exception
     at.sidebar.text_input[0].set_value(str(runs / "tgt" / "best.pt"))
     at.sidebar.text_input[1].set_value(str(runs / "cvae" / "best.pt"))
-    at.text_input[0].set_value(str(tmp_path / "flows.csv")).run()
-    at.button[0].click().run()
+    next(r for r in at.radio if r.label == "Traffic").set_value("File on this computer").run()
+    next(x for x in at.text_input if x.label == "CSV path").set_value(str(tmp_path / "flows.csv")).run()
+    next(x for x in at.button if x.label == "Analyze").click().run()
     assert not at.exception, at.exception
-    assert [m.label for m in at.metric][:2] == ["Flows", "Known attacks"]
+    assert {"Flows", "Known attacks", "Unknown attacks"} <= {m.label for m in at.metric}
+    for rule in ["proposal", "override_benign"]:  # the gate changes without running the models again
+        at.sidebar.radio[0].set_value(rule).run()
+        assert not at.exception, at.exception
+
+
+def test_dashboard_results(runs, store_dir, tmp_path):
+    """The results page reads what the experiment scripts really write, including the E4 reports."""
+    import shutil
+
+    sys.path.insert(0, str(ROOT / "app"))
+    import results
+
+    d = tmp_path / "runs"
+    shutil.copytree(runs, d)
+    for clf, name in [("tgt", "tgt"), ("tgt_e4", "wo_brute_force")]:
+        run_script("evaluate.py", store_dir, "--classifier", d / clf, "--vae", d / "cvae", "--out", d / "eval" / name)
+    assert results.result_folders(d) == [d]
+    rep = json.loads((d / "eval" / "tgt" / "report.json").read_text())
+    rows = results.rule_rows(rep, "fpr_0.05").set_index("rule")
+    assert list(rows.index) == ["Classifier alone", "Gate: proposal", "Gate: full override", "Gate: gated"]
+    p = np.load(d / "tgt" / "preds_test.npz")
+    flag, att = p["prob"].argmax(1) > 0, p["y"] > 0
+    assert rows.loc["Classifier alone", "recall"] == pytest.approx((flag & att).sum() / att.sum())
+    assert rows.loc["Classifier alone", "benign_fpr"] == pytest.approx(flag[~att].mean())
+    e4 = results.heldout_rows(d)
+    assert set(e4["family"]) == {"brute_force"} and e4["detected"].between(0, 1).all()
+
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_string(f"import sys; sys.path.insert(0, {str(ROOT / 'app')!r})\n"
+                             f"import results; results.render({str(d)!r})", default_timeout=120).run()
+    assert not at.exception, at.exception
 
 
 def test_aggregate(tmp_path):
