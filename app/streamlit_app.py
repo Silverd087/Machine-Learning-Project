@@ -18,11 +18,13 @@ for p in ["src", "app"]:
 import results  # noqa: E402
 from decision import P_HIGH_DEFAULT  # noqa: E402
 from network import VIEWS, window_graph  # noqa: E402
-from pipeline import apply_gate, score_flows  # noqa: E402
+from pipeline import apply_gate, default_vae, score_flows  # noqa: E402
 
 DEMO = ROOT / "data" / "demo" / "demo_flows.csv"
-RULE_NAMES = {"gated": "Gated (default)", "proposal": "Proposal", "override_benign": "Full override"}
+RULE_NAMES = {"cautious": "Cautious (default)", "gated": "Gated", "proposal": "Proposal", "override_benign": "Full override"}
 RULE_HELP = {
+    "cautious": "As gated, and an attack call with 50% confidence or less is kept as an **unknown attack** even when the "
+                "VAE finds the flow normal.",
     "gated": "An attack named with over 50% confidence is a **known attack**. An anomalous flow becomes an **unknown "
              "attack** when the classifier is unsure, or calls it benign with less confidence than the limit below.",
     "proposal": "As gated, but any benign call with over 50% confidence is trusted, however anomalous the flow.",
@@ -42,13 +44,13 @@ with st.sidebar:
     rule = st.radio("Rule", list(RULE_NAMES), format_func=RULE_NAMES.get)
     st.caption(RULE_HELP[rule])
     p_high = st.slider("Trust a benign call from this confidence", 0.5, 1.0, P_HIGH_DEFAULT, 0.01,
-                       disabled=rule != "gated")
+                       disabled=rule not in ("cautious", "gated"))
     threshold = st.radio("VAE threshold", ["fpr_0.01", "fpr_0.05"], horizontal=True,
                          format_func=lambda k: f"{results.percent(k)} of benign")
     min_flows = st.number_input("Flagged flows needed for a host alert", 1, 1000, 1)
     st.header("Models")
     clf = st.text_input("Classifier checkpoint", str(ROOT / "runs" / "tgt" / "best.pt"))
-    vae = st.text_input("VAE checkpoint", str(ROOT / "runs" / "cvae" / "best.pt"))
+    vae = st.text_input("VAE checkpoint", str(default_vae(ROOT / "runs")))
 
 
 def is_attack(labels):

@@ -89,6 +89,13 @@ def test_decision_rules():
     prob2[1] = [0.7, 0.3, 0.0]
     d, _, _ = decide(prob2, score, tau=1.0, override_benign=True, p_high=0.9)
     assert d[1] == UNKNOWN
+    # cautious: an attack call with p_top <= 0.5 is kept even when the VAE sees nothing; nothing else changes
+    prob3 = np.vstack([prob2, [0.3, 0.45, 0.25], [0.3, 0.45, 0.25], [0.5, 0.0, 0.5], [0.0, 0.5, 0.5]])
+    score3 = np.append(score, [0, 5, 0, 0])
+    gated, _, _ = decide(prob3, score3, tau=1.0, override_benign=True, p_high=0.9)
+    cautious, _, _ = decide(prob3, score3, tau=1.0, override_benign=True, p_high=0.9, keep_unsure_attacks=True)
+    assert gated.tolist() == [BENIGN, UNKNOWN, KNOWN, KNOWN, UNKNOWN, BENIGN, BENIGN, UNKNOWN, BENIGN, BENIGN]
+    assert cautious.tolist() == [BENIGN, UNKNOWN, KNOWN, KNOWN, UNKNOWN, BENIGN, UNKNOWN, UNKNOWN, BENIGN, UNKNOWN]
 
 
 def test_host_alerts_by_hand():
@@ -235,6 +242,9 @@ def test_gate_reasons():
     assert s["classifier_attacks"] == 3 and s["vae_anomalies"] == 4 and "quality" not in s
     assert apply_gate(scored, rule="proposal")[0]["decision"][3] == "benign"
     assert apply_gate(scored, rule="gated", p_high=0.99)[0]["decision"][4] == "unknown_attack"
+    flows, _, _ = apply_gate(scored)  # cautious by default: only the unsure attack call changes
+    assert flows["decision"].tolist() == ["known_attack"] * 2 + ["unknown_attack"] * 2 + ["benign", "unknown_attack", "benign"]
+    assert [REASONS.index(r) for r in flows["reason"]] == [0, 1, 2, 3, 4, 7, 6]
     with pytest.raises(ValueError):
         apply_gate(scored, rule="nope")
 
@@ -282,7 +292,7 @@ def test_streamlit_app(runs, tmp_path):
     next(x for x in at.button if x.label == "Analyze").click().run()
     assert not at.exception, at.exception
     assert {"Flows", "Known attacks", "Unknown attacks"} <= {m.label for m in at.metric}
-    for rule in ["proposal", "override_benign"]:  # the gate changes without running the models again
+    for rule in ["gated", "proposal", "override_benign"]:  # the gate changes without running the models again
         at.sidebar.radio[0].set_value(rule).run()
         assert not at.exception, at.exception
 
@@ -301,7 +311,8 @@ def test_dashboard_results(runs, store_dir, tmp_path):
     assert results.result_folders(d) == [d]
     rep = json.loads((d / "eval" / "tgt" / "report.json").read_text())
     rows = results.rule_rows(rep, "fpr_0.05").set_index("rule")
-    assert list(rows.index) == ["Classifier alone", "Gate: proposal", "Gate: full override", "Gate: gated"]
+    assert list(rows.index) == ["Classifier alone", "Gate: proposal", "Gate: full override", "Gate: gated",
+                                "Gate: cautious"]
     p = np.load(d / "tgt" / "preds_test.npz")
     flag, att = p["prob"].argmax(1) > 0, p["y"] > 0
     assert rows.loc["Classifier alone", "recall"] == pytest.approx((flag & att).sum() / att.sum())

@@ -3,7 +3,7 @@
 Run from the repository root (local machine only by default):
     python -m uvicorn app.api:app --port 8010          then open http://127.0.0.1:8010/docs
 
-The checkpoints are runs/tgt/best.pt and runs/cvae/best.pt, or the paths in NIDS_CLASSIFIER and NIDS_VAE.
+The checkpoints are runs/tgt/best.pt and runs/cvae_l8/best.pt (else runs/cvae/best.pt), or the paths in NIDS_CLASSIFIER and NIDS_VAE.
 The Graph Transformer reads a flow in the context of its 60 s window, so send whole windows, not single flows.
 """
 import io
@@ -23,28 +23,30 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from decision import P_HIGH_DEFAULT  # noqa: E402
-from pipeline import apply_gate, score_flows  # noqa: E402
+from pipeline import RULE_DEFAULT, apply_gate, default_vae, score_flows  # noqa: E402
 
 MAX_FLOWS = 200_000
-Rule = Literal["gated", "proposal", "override_benign"]
+Rule = Literal["cautious", "gated", "proposal", "override_benign"]
 Threshold = Literal["fpr_0.01", "fpr_0.05"]
 
-app = FastAPI(title="NIDS-TGT inference API", version="1.0",
+app = FastAPI(title="NIDS-TGT inference API", version="1.1",
               description="Temporal Graph Transformer + conditional VAE, combined by the decision gate.")
 
 
 def checkpoints():
     return (Path(os.environ.get("NIDS_CLASSIFIER", ROOT / "runs" / "tgt" / "best.pt")),
-            Path(os.environ.get("NIDS_VAE", ROOT / "runs" / "cvae" / "best.pt")))
+            Path(os.environ.get("NIDS_VAE", default_vae(ROOT / "runs"))))
 
 
 class PredictRequest(BaseModel):
     flows: list[dict[str, Any]] = Field(min_length=1, max_length=MAX_FLOWS,
                                         description="NetFlow-v3 records (the dataset's column names)")
     threshold: Threshold = "fpr_0.01"
-    rule: Rule = "gated"
+    rule: Rule = Field(RULE_DEFAULT, description="cautious (default): also keeps an attack call with 50% confidence "
+                                                 "or less, as an unknown attack; gated, proposal, override_benign: the "
+                                                 "earlier rules")
     p_high: float = Field(P_HIGH_DEFAULT, ge=0, le=1,
-                          description="gated rule: a benign call at or above this probability is trusted")
+                          description="gated and cautious rules: a benign call at or above this probability is trusted")
 
 
 def run(df, threshold, rule, p_high):
@@ -92,7 +94,7 @@ def predict(req: PredictRequest):
 
 @app.post("/predict/csv", openapi_extra={"requestBody": {"required": True, "content": {
     "text/csv": {"schema": {"type": "string"}}}}})
-async def predict_csv(request: Request, threshold: Threshold = "fpr_0.01", rule: Rule = "gated",
+async def predict_csv(request: Request, threshold: Threshold = "fpr_0.01", rule: Rule = RULE_DEFAULT,
                       p_high: float = Query(P_HIGH_DEFAULT, ge=0, le=1)):
     """The same, with a CSV file as the request body: curl --data-binary @flows.csv -H 'Content-Type: text/csv'"""
     try:

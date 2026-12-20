@@ -54,7 +54,8 @@ def evaluate(store, preds, scores, thresholds, clf_meta, min_flows=1, p_high=P_H
     win, src_host, _ = store.hosts_of(idx)
     rep["decision"] = {}
     rules = [("proposal", {}), ("override_benign", {"override_benign": True}),
-             ("gated", {"override_benign": True, "p_high": p_high})]
+             ("gated", {"override_benign": True, "p_high": p_high}),
+             ("cautious", {"override_benign": True, "p_high": p_high, "keep_unsure_attacks": True})]
     for key, tau in thresholds.items():
         for mode, kw in rules:
             d, high, _ = decide(prob, score, tau, **kw)
@@ -97,7 +98,7 @@ def main():
     ap.add_argument("--scores", help="VAE scores (default: <vae>/scores_<split>.npz)")
     ap.add_argument("--min-flows", type=int, default=1, help="flagged flows needed for a host alert")
     ap.add_argument("--p-high", type=float, default=P_HIGH_DEFAULT,
-                    help="gated rule: trust a benign top class with p_top >= this (never VAE-overridden)")
+                    help="gated and cautious rules: trust a benign top class with p_top >= this (never VAE-overridden)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 

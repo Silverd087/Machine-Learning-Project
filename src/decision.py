@@ -15,6 +15,12 @@ The gated rule exists because the blunt override escalates every anomalous benig
 classifier is (correctly) very sure about, which floods benign false positives (E1: benign FPR and host false
 alerts rise sharply). Gating on classifier confidence keeps the unseen-attack recall of the override while
 only overriding benigns the classifier was unsure of, so the cost in benign FPR is far smaller.
+
+All three rules above turn an attack call with p <= 0.5 into "benign" when the VAE sees nothing unusual. In E4 that
+discards most of what the classifier catches of an unseen DoS/DDoS family: it spreads its probability over several
+attack classes. The "cautious" rule (now the default) fixes this:
+  keep_unsure_attacks=True        an attack top class with p <= 0.5 becomes an unknown attack, whatever s is
+It was added after seeing the E4 test results, so it is reported next to the original rules, not instead of them.
 """
 import numpy as np
 
@@ -23,12 +29,14 @@ DECISIONS = ["benign", "known_attack", "unknown_attack"]
 P_HIGH_DEFAULT = 0.9  # gated rule: a benign top class with p_top >= this is trusted, never overridden by the VAE
 
 
-def decide(prob, score, tau, p_min=0.5, override_benign=False, p_high=None, benign_class=0):
+def decide(prob, score, tau, p_min=0.5, override_benign=False, p_high=None, benign_class=0,
+           keep_unsure_attacks=False):
     """Combine classifier probabilities and the VAE score into a per-flow decision.
 
     override_benign=False            proposal rule (a confident benign is never overridden by the VAE)
     override_benign=True, p_high=None   full override (any anomalous benign becomes unknown)
     override_benign=True, p_high<1.0    gated override (escalate a benign only when p_top < p_high)
+    keep_unsure_attacks=True            also keep an attack top class with p_top <= p_min, as an unknown attack
     """
     prob = np.asarray(prob, np.float32)
     top = prob.argmax(1)
@@ -41,6 +49,8 @@ def decide(prob, score, tau, p_min=0.5, override_benign=False, p_high=None, beni
         if p_high is not None:
             escalate &= p_top < p_high  # trust a high-confidence benign, override only the uncertain ones
         unknown |= escalate
+    if keep_unsure_attacks:
+        unknown |= top != benign_class
     unknown &= ~known
     decision = np.where(known, KNOWN, np.where(unknown, UNKNOWN, BENIGN)).astype(np.int8)
     return decision, known & anomalous, top

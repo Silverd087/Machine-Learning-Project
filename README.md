@@ -105,7 +105,7 @@ d = 128, 4 heads, 2.1M parameters. Attention is written by hand (`layers.py`).
 features; condition: its host context in the window (degrees, fan-in/out, flows on the same host pair, and
 leave-one-out mean features of the source's other outgoing and the destination's other incoming flows, so the
 decoder cannot copy the flow from its condition). Latent dimension 16. Anomaly score = reconstruction NLL + KL
-(negative ELBO with z = mu). Model selection uses benign validation flows only; thresholds are the 99th and 95th
+(negative ELBO with z = mu). Model selection uses the validation AUROC, hence attack labels; thresholds are the 99th and 95th
 percentiles of benign validation scores (1% and 5% FPR).
 
 **Decision logic** (`decision.py`, proposal section 5): known attack when the classifier's top class is an
@@ -174,7 +174,7 @@ store for development runs.
 
 ## Demo
 
-Needs the trained checkpoints `runs/tgt/best.pt` and `runs/cvae/best.pt`, and the metric files in `runs/` for the
+Needs the trained checkpoints `runs/tgt/best.pt` and `runs/cvae_l8/best.pt` (or `runs/cvae/best.pt`), and the metric files in `runs/` for the
 results page (`runs.zip` from `Full_Run_Colab.ipynb` has the metrics but not the checkpoints; copy those from Drive).
 
 ```bash
@@ -194,9 +194,11 @@ python -m uvicorn app.api:app --port 8010               # API, in a second termi
 - **Inference API**: `POST /predict` (JSON) and `POST /predict/csv` return the same three decisions per flow. Send
   whole windows: the Graph Transformer reads a flow in the context of its window and the windows before it.
 
-The gate (`decision.py`, default rule `gated`) makes a flow a *known attack* when the classifier names an attack with
+The gate (`decision.py`) has four rules. `gated` makes a flow a *known attack* when the classifier names an attack with
 p > 0.5. Otherwise, when the VAE score is above its threshold, it is an *unknown attack* if the classifier is unsure
-(p < 0.5) or calls it benign with p < 0.9. Everything else is benign.
+(p < 0.5) or calls it benign with p < 0.9. Everything else is benign. `cautious`, the default, also keeps an attack call
+with p <= 0.5 as an unknown attack when the VAE sees nothing unusual. It was added after the E4 test results, so compare it
+with the original rules `proposal`, `gated` and `override_benign` rather than reading it alone.
 
 ## Tests
 

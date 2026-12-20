@@ -1,0 +1,570 @@
+\documentclass[12pt]{article}
+
+\input{preamble}  % the course preamble; the one in this folder is a stand-in, replace it with the official file
+\input{extra}     % packages and commands this report adds
+\input{tables/numbers}
+
+\begin{document}
+
+% ------------------------------------------------------------------ title page
+\begin{titlepage}
+    \centering
+    
+    \includegraphics[width=7cm]{images/medtech.png}\par
+    \vspace{0.4cm}
+    {\Large South Mediterranean University\par}
+    \vspace{0.5cm}
+    {\Large\bfseries Final Project Report\par}
+    \vspace{0.3cm}
+    {\large \CourseCode{} --- \CourseName{}\par}
+    \vspace{0.5cm}
+    \rule{\linewidth}{0.7pt}\par
+    \vspace{0.3cm}
+    {\LARGE\bfseries Temporal Graph Transformer with Generative Anomaly Modeling for Multi-Class and
+    Unseen-Attack Network Intrusion Detection\par}
+    \vspace{0.3cm}
+    \rule{\linewidth}{0.7pt}\par
+    \vspace{0.4cm}
+    {\large By\par}
+    \vspace{0.3cm}
+    {\large
+    Sofiene Rouatbi\\[0.05cm]
+    Farouk Rouatbi\\[0.05cm]
+    Akram Dhib\\[0.05cm]
+    Anis Chelly\\[0.05cm]
+    Yasmine Ben Abdalah\par}
+    \vfill
+    {\large\itshape Defended on December 2026, Evaluated By:\par}
+    \vspace{0.4cm}
+    \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll}
+        \toprule
+        Hichem Kallel & Professor and Dean & \textit{Lecturer} \\
+        Mohamed Iheb Hergli & Teaching Assistant & \textit{Lab Instructor} \\
+        \bottomrule
+    \end{tabular*}
+\end{titlepage}
+
+% ------------------------------------------------------------------ declaration
+\clearpage
+\thispagestyle{plain}
+\begin{center}
+    {\Large\bfseries Declaration \& Contribution Statement}
+\end{center}
+\vspace{0.6cm}
+
+The undersigned students hereby declare that the present report, submitted as part of the \CourseCode{} - \CourseName{}
+Final Project, represents their original work. Any external sources, tools, codebases, datasets, or prior research used
+have been duly acknowledged and referenced.
+
+\vspace{0.4cm}
+Each student also confirms that they have contributed actively and meaningfully to the completion of this project. The
+contribution distribution and description of individual tasks are detailed below.
+
+\vspace{0.6cm}
+\begin{center}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}p{4cm} p{2cm} p{8cm}}
+    \toprule
+    \textbf{Student} & \textbf{Percentage} & \textbf{Tasks \& Contributions} \\
+    \midrule
+    Sofiene Rouatbi & \todo{\_\_\%} & \todo{Write contribution here.} \\[0.6cm]
+    Farouk Rouatbi & \todo{\_\_\%} & \todo{Write contribution here.} \\[0.6cm]
+    Akram Dhib & \todo{\_\_\%} & \todo{Write contribution here.} \\[0.6cm]
+    Anis Chelly & \todo{\_\_\%} & \todo{Write contribution here.} \\[0.6cm]
+    Yasmine Ben Abdalah & \todo{\_\_\%} & \todo{Write contribution here.} \\[0.6cm]
+    \bottomrule
+\end{tabular*}
+\end{center}
+
+\vspace{0.4cm}
+\textbf{Signatures:}
+
+\vspace{0.8cm}
+Sofiene Rouatbi: \rule{8cm}{0.4pt}
+
+\vspace{0.6cm}
+Farouk Rouatbi: \rule{8cm}{0.4pt}
+
+\vspace{0.6cm}
+Akram Dhib: \rule{8cm}{0.4pt}
+
+\vspace{0.6cm}
+Anis Chelly: \rule{8cm}{0.4pt}
+
+\vspace{0.6cm}
+Yasmine Ben Abdalah: \rule{8cm}{0.4pt}
+
+\clearpage
+\tableofcontents
+
+% ------------------------------------------------------------------ 1
+\newpage
+\section{Introduction}
+
+A network intrusion detection system (NIDS) watches the traffic of an organisation and raises an alert when some of it
+looks malicious. Operators rarely keep full packet captures. They keep \emph{flow records}: one line per conversation
+between two machines, with byte counts, packet counts, durations and protocol flags. This project applies deep learning
+to flow records, in the theme \emph{Cybersecurity \& Digital Defense}.
+
+\textbf{Motivation.} Three problems limit learning-based detectors. First, most score each flow in isolation, although
+many attacks only make sense in context: password guessing is a long run of similar connections between two hosts.
+Second, a supervised classifier can only name attacks it was trained on. Third, reported results are often inflated by
+random splits that place near-identical flows of one attack in both training and test~\cite{arp2022dos}.
+
+\textbf{Practical relevance.} A security team needs to know whether a flow is an attack, which kind, and whether it
+resembles anything seen before. It also needs few false alarms: at the volume used here, about 3{,}000 flows per minute, a
+false-positive rate of 1\% already means around 30 wrongly flagged flows every minute.
+
+\textbf{Proposed solution.} We combine two models, both written from scratch in PyTorch. A \textbf{Temporal Graph
+Transformer} (TGT) turns every minute of traffic into a graph of hosts and flows and assigns every flow to one of 15
+classes. A \textbf{conditional variational autoencoder} (VAE), fitted to benign traffic only, gives every flow an anomaly
+score. A \textbf{decision gate} merges both into one verdict: \emph{benign}, \emph{known attack} or \emph{unknown attack}.
+We compare the system with four baselines, remove its parts, hide whole attack families from the classifier to
+imitate new attacks, and deliver a dashboard and an inference API.
+
+Section~\ref{sec:background} gives the background, Section~\ref{sec:method} the method,
+Section~\ref{sec:results} the results, and Section~\ref{sec:conclusion} the conclusion. Supporting tables are in the
+appendix.
+
+% ------------------------------------------------------------------ 2
+\section{Background}\label{sec:background}
+
+\subsection{Key Concepts \& Definitions}
+
+\textbf{Traffic graph.} For a time window, a directed graph whose nodes are hosts and whose edges are flows.
+\emph{Message passing}~\cite{gilmer2017neural} updates each node from its edges and neighbours, so a flow can be judged
+together with the surrounding activity.
+
+\textbf{Attention.} Given queries $Q$, keys $K$ and values $V$, scaled dot-product attention~\cite{vaswani2017attention} computes
+\begin{equation}
+    \mathrm{Att}(Q,K,V)=\mathrm{softmax}\!\left(QK^\top/\sqrt{d_k}\right)V .
+    \label{eq:attention}
+\end{equation}
+Multi-head attention runs several of these in parallel. A \emph{causal} mask prevents a position from attending to later
+ones, as a live detector requires.
+
+\textbf{Variational autoencoder.} An encoder $q_\phi(z\mid x)$ and a decoder $p_\theta(x\mid z)$ trained by maximising a lower
+bound on the likelihood of the data~\cite{kingma2014auto}. The conditional version gives both networks extra information
+$c$~\cite{sohn2015learning}. Trained on normal data only, it should describe abnormal data badly, which turns the bound
+into an anomaly score.
+
+\subsection{Related Work and Inspirations}
+
+E-GraphSAGE brought edge features into graph neural networks and classified flows as graph edges~\cite{lo2022egraphsage};
+Anomal-E trained such an encoder without labels~\cite{caville2022anomale}. Both support our choice of hosts as nodes and
+flows as edges, to which we add attention across hosts and across time. FlowTransformer compares Transformer
+components on flow sequences, without an explicit host graph~\cite{manocchio2024flowtransformer}. Our per-flow Transformer
+and BiLSTM~\cite{hochreiter1997long} baselines test what the graph adds.
+
+Kitsune detects attacks online with an ensemble of autoencoders and no attack labels~\cite{mirsky2018kitsune}. Such methods
+can react to new attacks but do not name them, and their errors are costly in practice~\cite{sommer2010outside}. Deep generative
+models can even give \emph{higher} likelihood to unfamiliar data than to their training data~\cite{nalisnick2019deep}, a
+risk that applies directly to our VAE. On evaluation, Arp et al.\ found data leakage and unsuitable metrics to be common in
+security papers~\cite{arp2022dos}, and Liu et al.\ documented labelling errors in the captures our dataset comes from~\cite{liu2022error}.
+
+We address three gaps: combining a classifier that names attacks with a generative model that can flag unfamiliar ones, using
+both host structure and time, and evaluating under a temporal split with the cost in false alarms reported.
+
+\subsection{Dataset Description}\label{sec:data}
+
+\textbf{Origin and size.} We use NF-CSE-CIC-IDS2018-v3~\cite{luay2025temporal}, which converts the CSE-CIC-IDS2018
+captures~\cite{sharafaldin2018toward} to NetFlow with a shared feature set~\cite{sarhan2021netflow}. The raw file holds
+20{,}115{,}529 flows (4.2\,GB) from 14 February to 2 March 2018, with 14 attack classes in four families. Benign flows form
+89\% of the cleaned data and outnumber the rarest class, SQL injection (440 flows), by about 40{,}000 to 1.
+
+\textbf{Preprocessing.} We removed 628{,}474 exact duplicates, concentrated in attacks, and one constant feature, which leaves
+19{,}487{,}055 flows. No values were missing. The 44 numeric features are transformed with $\log(1+x)$ and standardised with
+training statistics only; protocol codes are embedded. \emph{IP addresses, ports and timestamps are never model inputs}: 9 of
+the 14 attacks come from at most ten sources and hit one victim on one port, so a model could memorise addresses.
+
+\textbf{Split.} Every attack is a short episode on its own day (Figure~\ref{fig:timeline}), so one chronological cut would leave most
+classes out of the test set. We divide time into 60-second windows and cut \emph{inside each attack episode}: the first 70\% of its
+flows go to training, the next 15\% to validation and the last 15\% to test. Benign periods are cut the same way for each
+day, and a one-window gap is discarded at every change. This gives 13.48, 2.50 and 3.26 million flows.
+
+\textbf{Ethics and bias.} The traffic was generated on a research testbed, which limits the privacy risk but biases the data:
+attacks come from few machines and benign activity is simulated. Labels are noisy: 8{,}980 distinct feature vectors appear with
+conflicting labels, covering 686{,}278 flows. A deployed NIDS also monitors people, so its access should be restricted.
+
+\subsection{Evaluation Metrics}
+
+The main metric is macro-F1, the unweighted mean over the classes of the F1 score, which combines precision (how many alerts are
+right) and recall (how many attacks are caught). It weighs rare attacks as much as common ones, whereas accuracy is already about 92\%
+for a model that calls every test flow benign. We also report PR-AUC, F1 after merging classes into families or into benign and
+attack, the AUROC of the VAE score, and the number of \emph{false host alerts per hour}: (window, host) pairs flagged without any
+attack flow. Table~\ref{tab:metrics} in the appendix gives every definition and formula.
+
+% ------------------------------------------------------------------ 3
+\section{Methodology}\label{sec:method}
+
+\subsection{System Architecture Overview}
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\linewidth]{images/pipeline.pdf}
+    \caption{Pipeline from raw flow records to verdicts. $p$ is the vector of class probabilities, $s$ the anomaly score.}
+    \label{fig:pipeline}
+\end{figure}
+
+Figure~\ref{fig:pipeline} shows the path from raw records to a verdict. Each of the 6{,}533 windows becomes a directed
+multigraph with one edge per flow. Nodes carry no identity: a host is described only by its own traffic. A sample is a sequence
+of up to $L=10$ consecutive windows that never crosses a split boundary. The dashboard and the API call the same inference code as
+the evaluation.
+
+\subsection{Models Used}
+
+Both core models, including attention, are implemented from basic tensor operations. No pretrained model is used: we know of no
+standard pretrained backbone for this feature set.
+
+\subsubsection*{Model A: Temporal Graph Transformer}
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=0.95\linewidth]{images/tgt.pdf}
+    \caption{Temporal Graph Transformer. The classifier sees the flow, its two hosts and the recent history.}
+    \label{fig:tgt}
+\end{figure}
+
+The model (Figure~\ref{fig:tgt}) has width $d=128$, 4 attention heads and about 2.1 million parameters. A flow from host $u$ to host
+$v$ starts with an embedding $e$ of its features, protocol codes and position inside the window. A host starts
+with the means of its outgoing and incoming flow embeddings and its log-degrees. Each of two graph layers
+then updates flows, gates, and hosts:
+\begin{align}
+    e' &= e+\mathrm{FFN}\big(\mathrm{LN}[h_u \,\|\, h_v \,\|\, e]\big), \qquad
+    [\,g^{\rightarrow} \,\|\, g^{\leftarrow}] = \sigma(W_g e'), \label{eq:edge}\\
+    m_v^{\text{in}} &= \underset{(u,v)}{\mathrm{mean}}\; g^{\rightarrow}\odot W_1[h_u \,\|\, e'], \qquad
+    m_u^{\text{out}} = \underset{(u,v)}{\mathrm{mean}}\; g^{\leftarrow}\odot W_2[h_v \,\|\, e'], \\
+    h_v' &= h_v+\mathrm{FFN}\big(\mathrm{LN}[h_v \,\|\, m_v^{\text{in}} \,\|\, m_v^{\text{out}}]\big),
+\end{align}
+where $\|$ is concatenation, $\sigma$ the sigmoid and $\mathrm{LN}$ layer normalisation. The gates let the model
+ignore uninformative flows of a busy host. A pre-norm Transformer block~\cite{xiong2020layer} then applies
+Eq.~\eqref{eq:attention} across all hosts of the window. Pooled hosts, pooled flows and the graph size form one embedding per window,
+and four causal Transformer blocks over the sequence of windows produce a context $c_t$. The class probabilities of a flow are
+\begin{equation}
+    p=\mathrm{softmax}\big(W_o\,\mathrm{GELU}(W_z\,\mathrm{LN}[e \,\|\, h_u \,\|\, h_v \,\|\, c_t])\big)\in[0,1]^{15}.
+\end{equation}
+
+\subsubsection*{Model B: conditional VAE}
+
+Let $x$ be a flow and $c$ its \emph{host context}: degrees, fan-out, fan-in, the number of flows between the same pair, and the mean
+features of the \emph{other} flows of its two hosts. Leaving the flow itself out prevents the decoder from reading the
+answer from $c$. Encoder and decoder are multilayer perceptrons with 256 hidden units (0.25 million parameters in total), and the latent
+size is $k=16$ or $k=8$. With prior $\mathcal{N}(0,I)$, the loss is
+\begin{equation}
+    \mathcal{L}=\mathbb{E}_{q_\phi(z\mid x,c)}\Big[\tfrac12\|x_{\text{num}}-\hat{x}_{\text{num}}\|^2
+    -\!\!\sum_{j\in\text{cat}}\!\log p_\theta(x_j\mid z,c)\Big]
+    +\frac{\beta}{2}\sum_{i=1}^{k}\left(\mu_i^2+\sigma_i^2-1-\log\sigma_i^2\right).
+\end{equation}
+The anomaly score $s(x)$ is the same quantity with $\beta=1$ and $z=\mu$. Thresholds
+$\tau_{1\%}$ and $\tau_{5\%}$ are the scores exceeded by 1\% and 5\% of benign \emph{validation} flows.
+
+\subsubsection*{Decision gate}
+
+With $\hat{k}=\arg\max_k p_k$ and $\hat{p}=\max_k p_k$, a flow is a \textbf{known attack} $\hat{k}$ if $\hat{k}\neq$ benign and
+$\hat{p}>0.5$. Otherwise it is an \textbf{unknown attack} if
+\begin{equation}
+    \underbrace{s>\tau \text{ and } \big(\hat{p}<0.5 \text{ or } (\hat{k}=\text{benign and } \hat{p}<0.9)\big)}_{\text{gated rule}}
+    \quad\text{or}\quad
+    \underbrace{\hat{k}\neq\text{benign and } \hat{p}\le 0.5}_{\text{added by the cautious rule}},
+    \label{eq:gate}
+\end{equation}
+and \textbf{benign} in all other cases. We compare four rules. The \emph{proposal} rule lets the VAE act only when $\hat{p}<0.5$. The
+\emph{gated} rule also re-examines benign calls below 0.9. The \emph{full override} turns every anomalous flow called benign into an
+unknown attack. These three share a flaw: an attack call with at most 50\% confidence becomes benign when the VAE sees nothing unusual. The
+\emph{cautious} rule keeps it as an unknown attack. \emph{We added it after seeing the E4 test results}, so its gain should be
+confirmed on new data. The limits 0.5 and 0.9 were set by hand.
+
+\subsubsection*{Baselines}
+
+Random Forest~\cite{breiman2001random} and XGBoost~\cite{chen2016xgboost} (300 trees, at most 100{,}000 training flows per class)
+see one flow at a time, as does a per-flow Transformer over its features. A two-layer bidirectional
+LSTM reads the same window sequences as the TGT but no graph; unlike the TGT, it may look at later windows.
+
+\subsection{Training Strategy}
+
+Table~\ref{tab:training} in the appendix lists all hyperparameters. Both models use AdamW~\cite{loshchilov2019decoupled} and early stopping. With $n_k$ training flows in class $k$, the classifier minimises
+\begin{equation}
+    \mathcal{L}_{\text{cls}}=\frac{\sum_i w_{y_i}\,(1-p_{i,y_i})^{\gamma}\,(-\log p_{i,y_i})}{\sum_i w_{y_i}},
+    \qquad w_k\propto n_k^{-1/2},
+\end{equation}
+where $\gamma=0$ gives weighted cross-entropy and $\gamma=2$ the focal loss~\cite{lin2017focal}. The square root softens the
+weights: full inverse frequency would let 310 SQL injection flows dominate 12 million benign ones.
+
+\textbf{Selecting the VAE.} Our first version kept the epoch with the lowest score on benign validation flows. That rewards
+copying, not separation: a decoder that reconstructs benign flows well can reconstruct attacks well too. The
+corrected version keeps the epoch with the highest validation AUROC. Training still uses benign flows only, but
+\emph{selection now uses attack labels}, which Section~\ref{sec:discussion} discusses.
+
+\subsection{Experimental Setup}
+
+Models were trained in mixed precision on Google Colab with one NVIDIA T4 GPU, at about 56\,s per TGT epoch and 20\,s per VAE
+epoch, with PyTorch~\cite{paszke2019pytorch} and scikit-learn~\cite{pedregosa2011scikit}. All runs use seed 0. \textbf{E1} compares all
+models on the 15 classes. \textbf{E2} removes the graph layers or the temporal layers; these trainings used all 30 epochs, so the
+full TGT is also repeated for 30. \textbf{E4} removes one attack family from the classifier's training and validation data
+(with the focal loss) and tests whether the system still flags it. \textbf{E5} measures speed. E3, a transfer
+test on a second network, was planned but not run.
+
+% ------------------------------------------------------------------ 4
+\section{Results and Discussion}\label{sec:results}
+
+All numbers come from the 3{,}255{,}465 test flows (28.9 hours of traffic, 270{,}860 attack flows).
+
+\subsection{Quantitative Results}
+
+\begin{table}[ht]
+    \centering
+    \footnotesize
+    \resizebox{\linewidth}{!}{\input{tables/comparison}}
+    \caption{Classification on the test period (E1, top) and repeated runs and ablations (E2, bottom). \runnote}
+    \label{tab:comparison}
+\end{table}
+
+\textbf{Classification (E1).} The TGT has the best macro-F1 of the models compared (Table~\ref{tab:comparison}): \TGTMacroF{}, against 0.633 for
+the best baseline. The gap is wider for detection, with a binary F1 of \TGTBinF{} against 0.910 for the BiLSTM. Used
+alone as a detector it catches \TGTRec\% of attack flows, flags \TGTFpr\% of benign flows and raises \TGTFalseAlerts{} false host alerts per hour. The
+per-flow Transformer raises 124, the BiLSTM 165 and the tree models about 2{,}000.
+
+\textbf{Ablations (E2).} The ablations do \emph{not} show that the graph or temporal layers improve macro-F1. The reduced models score 0.753
+(no graph layers) and 0.789 (no temporal layers). Three trainings of the full model with the same settings and seed score
+\TGTMacroF{} (stopped after 13 epochs), 0.667 (all 30) and 0.751 (first run, 30), so training length is not the
+explanation. One class accounts for much of the spread: SlowHTTPTest is either separated from FTP brute force or missed
+completely, which alone moves macro-F1 by up to 0.067. Over the other 14 classes, the full runs give 0.733, 0.715 and 0.747,
+against 0.736 without graph layers and 0.779 without temporal layers. For detection the picture is more favourable: the full runs raise 46, 108 and
+101 false host alerts per hour, against 187 and 118. The model without graph layers still averages the flows of each host once, at its
+input, so this ablation measures message passing and host attention, not all use of the graph.
+
+\begin{table}[ht]
+    \centering
+    \resizebox{0.95\linewidth}{!}{\input{tables/per_class}}
+    \caption{Results per class. The last column gives the wrong class that receives most of the flows, with its share of the true
+    class, when above 0.5\%. \runnote}
+    \label{tab:perclass}
+\end{table}
+
+\textbf{Error analysis.} High-volume attacks are almost solved (Table~\ref{tab:perclass}): HOIC, LOIC-HTTP, Hulk, Bot and SSH
+brute force reach an F1 above 0.99. Four groups of errors remain. (i) \emph{SlowHTTPTest}: every flow is called FTP brute force, by the TGT and by all
+baselines. Here it targets port 21, the FTP port, so the label itself is questionable. (ii) \emph{GoldenEye}: two thirds of its flows are called
+benign, while the tree models recognise it well (F1 of 0.96). (iii) \emph{Infiltration}: precision and recall are both about 0.44, and about half of
+its flows are ordinary DNS requests, labelled by host and time. (iv) \emph{Rare web attacks}: the three classes share 375 test flows and are confused with
+one another.
+
+\textbf{Anomaly detection.} Selecting the checkpoint by validation AUROC raised the test AUROC of the VAE from 0.767 to 0.803, and a latent size of 8 raised
+it to 0.838 (Table~\ref{tab:vae}, appendix). We use $k=8$ because it also has the best validation AUROC. Alone, it flags only 1.7\% of attack flows at
+$\tau_{1\%}$ but 32\% at $\tau_{5\%}$, including all SSH and FTP brute force. The reconstruction term alone ranks flows better than the
+full score (test AUROC 0.912), so the KL term, which we kept as proposed, hurts detection here.
+
+\begin{table}[ht]
+    \centering
+    \footnotesize
+    \resizebox{\linewidth}{!}{\input{tables/gate}}
+    \caption{Detection by each decision rule. A flow counts as detected if it is called a known or an unknown attack. \runnote}
+    \label{tab:gate}
+\end{table}
+
+\textbf{Decision gate.} When the classifier knows every attack type, the VAE has little to add (Table~\ref{tab:gate}). The gated rule gains 0.1 points
+of recall at most, for 57 false host alerts per hour at $\tau_{1\%}$ instead of 46. The full override gains no more than 0.3 points and raises
+the false alerts to 824, or 2{,}802 at $\tau_{5\%}$. The cautious rule costs almost the same as the gated one: 63 and 100 false alerts per hour, against 57 and 97.
+
+\begin{table}[ht]
+    \centering
+    \resizebox{\linewidth}{!}{\input{tables/heldout}}
+    \caption{Held-out families (E4). The classifier has never seen the family in the first column; the VAE has $k=8$.}
+    \label{tab:heldout}
+\end{table}
+
+\textbf{Unseen attacks (E4).} Table~\ref{tab:heldout} tests the central claim of the project. The answer depends on the family:
+\begin{itemize}[nosep]
+    \item \textbf{Web attacks: the VAE works.} The classifier alone flags 11.7\% of the flows; the gated rule raises this to 75.7\% at $\tau_{1\%}$ and
+    93.6\% at $\tau_{5\%}$. False host alerts rise from 106 per hour to 243 and 574.
+    \item \textbf{Brute force: the VAE fills a real gap.} The classifier flags every FTP flow, under the name SlowHTTPTest, but calls
+    every SSH flow benign. At $\tau_{5\%}$ the gated rule recovers all 13{,}044 SSH flows, for 374 false alerts per hour instead of 39.
+    \item \textbf{DoS/DDoS: the original rules discard good evidence.} The classifier alone flags 78\% of the flows, all under a
+    wrong name, yet only 23\% survive the gated rule at $\tau_{1\%}$, because the probability is spread over several attack classes. The cautious rule
+    keeps every flow that the classifier flags, so it cannot fall below 78\%. It reaches 78.4\%
+    at $\tau_{1\%}$ and 80.7\% at $\tau_{5\%}$, for 168 and 456 false alerts per hour against 160 and 453 with the gated rule. On the other
+    families it detects exactly as much as the gated rule.
+    \item \textbf{Infiltration/botnet: the system fails.} The classifier calls all but one of the 32{,}136 flows benign and even the full override
+    finds only 4.3\%, so the VAE sees this traffic as normal.
+\end{itemize}
+
+\textbf{Efficiency (E5).} The TGT needs 4.2\,ms of GPU time for a one-minute window and the VAE 0.6\,ms, not counting graph construction
+(Table~\ref{tab:efficiency}, appendix). The per-flow Transformer has five times fewer parameters but is 18 times slower, because it attends over the features
+of every single flow.
+
+\subsection{Qualitative Results}
+
+\textbf{Traffic graph.} Figure~\ref{fig:graph} in the appendix shows one minute of test traffic. The attack does not stand out by its number of neighbours but by
+the repetition on one link. This is why our layers update and gate individual edges.
+
+\textbf{Interface and inference.} The Streamlit application shows the experiment results and runs live detection: a user uploads a flow
+file, sees the traffic graph of any minute, and reads for each flow the decision of each model, the final verdict and the
+reason for it (Figure~\ref{fig:dashboard}). The API returns the same fields to other programs.
+
+\begin{figure}[ht]
+    \centering
+    \includegraphics[width=\linewidth]{images/dashboard.png}
+    \caption{Live detection of a Slowloris flow: the classifier misses it, the VAE does not.}
+    \label{fig:dashboard}
+\end{figure}
+
+\textbf{Sample predictions.} Table~\ref{tab:samples} shows four flows from the test period. The second is an attack that only the
+VAE saw. The third is a false alarm that only the cautious rule raises. The last is detected under a wrong name.
+
+\begin{table}[ht]
+    \centering
+    \footnotesize
+    \begin{tabular}{llccl}
+        \toprule
+        True label & Classifier ($\hat{k}$, $\hat{p}$) & $s$ & $s>\tau_{1\%}$ & Verdict (cautious rule) \\
+        \midrule
+        SSH brute force & SSH brute force, 1.00 & 9.4 & no & known attack \\
+        DoS Slowloris & benign, 0.56 & 23.4 & yes & unknown attack \\
+        Benign (DHCP request) & XSS, 0.33 & 5.8 & no & unknown attack \\
+        Web brute force & SQL injection, 0.51 & 18.6 & yes & known attack \\
+        \bottomrule
+    \end{tabular}
+    \caption{Selected predictions ($\tau_{1\%}=13.7$).}
+    \label{tab:samples}
+\end{table}
+
+\subsection{Critical Discussion}\label{sec:discussion}
+
+\textbf{Strengths.} The TGT catches \TGTRec\% of attack flows at \TGTFpr\% false positives without seeing an address
+or a port. All three of its runs beat every baseline on macro-F1, binary F1 and false alerts. The gate also
+shows why a flow was flagged.
+
+\textbf{Unexpected findings.} The reduced models matched or beat the full TGT on macro-F1. A lower
+reconstruction loss did not mean better anomaly detection, which led to the corrected selection rule. Finally, the VAE is weakest
+on some of the most obvious attacks. A possible cause is the host context: in a flood, the \emph{other} flows of the host are also attack
+flows, so the context tells the decoder what to expect. We have not tested this; it is consistent with known failures of likelihood-based
+detection~\cite{nalisnick2019deep}.
+
+\textbf{Why some models do better.} The tree models flag 21--23\% of benign flows, probably because they were trained on at most
+100{,}000 flows per class and saw too few benign ones; the comparison reflects this choice as well as the models. The per-flow
+Transformer has few false positives but misses a fifth of the attacks.
+
+\textbf{Limitations and potential biases.}
+\begin{itemize}[nosep]
+    \item \emph{Same episodes in training and test.} Results describe the recognition of an ongoing campaign, not of a new one with the same
+    tool. E4 is the stricter test.
+    \item \emph{Labels in VAE selection.} The checkpoint is chosen with labelled validation attacks, including, in E4, the held-out family, so
+    E4 may be slightly optimistic for the VAE.
+    \item \emph{One dataset, one seed.} Three identical trainings differ by up to 0.084 in macro-F1, because GPU training is not fully
+    deterministic. Differences of this size between models are not conclusive.
+    \item \emph{False alarms.} About \TGTFalseAlerts{} false host alerts per hour is too many for a small team.
+    \item \emph{Rule chosen on test data.} The cautious rule was designed after seeing the E4 results.
+    \item \emph{Dropped component.} The payload branch of the proposal was not implemented.
+\end{itemize}
+
+% ------------------------------------------------------------------ 5
+\section{Conclusion}\label{sec:conclusion}
+
+\textbf{Main findings.} On a temporal split of 19.5 million flows, the TGT detects \TGTRec\% of attack flows at a \TGTFpr\% false-positive rate and beats
+all four baselines on macro-F1 and binary F1, but its ablations do not show a benefit of the graph or temporal layers on
+macro-F1. On unseen attacks the result is mixed: with the VAE, detection of hidden web attacks rose from 12\% to 94\% and all SSH brute
+force was recovered, at the cost of five to ten times more false alerts, but infiltration and botnet traffic was missed. The cautious rule raised detection of hidden DoS/DDoS
+from 30\% to 81\% at almost no extra cost, but it was designed on the test data.
+
+\textbf{What worked and what did not.} High-volume attacks are recognised almost perfectly; rare web attacks and infiltration are not.
+Letting the VAE overrule the classifier freely multiplies false alerts by more than ten.
+
+\textbf{Contribution.} We provide from-scratch implementations of both models, a decision rule that combines them, a leakage-aware split for
+short attack episodes, an evaluation that counts false alerts as well as detections, and a working dashboard and API.
+
+\textbf{Threats to validity and mitigation.} Leakage was reduced by removing duplicates, splitting in time with gaps and
+excluding addresses and ports. Imbalance was handled with class weights and macro-averaged metrics. Label noise cannot be removed without relabelling, so we
+report every class separately.
+
+\textbf{Future directions.} Next steps are a transfer test on NF-UNSW-NB15-v3, several seeds, a VAE selected without the held-out family,
+corrected labels~\cite{liu2022error}, and alerts grouped by host and time into incidents.
+
+% ------------------------------------------------------------------ references
+\newpage
+\printbibliography
+
+% ------------------------------------------------------------------ appendix
+\newpage
+\appendix
+\section{Supporting Tables and Figures}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\linewidth]{images/attack_timeline.png}
+    \caption{Flows per hour for benign traffic and each attack family. Every attack is a short episode on its own day, so
+    one chronological cut would leave most attack classes out of the test set.}
+    \label{fig:timeline}
+\end{figure}
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \renewcommand{\arraystretch}{1.25}
+    \begin{tabular}{p{2.7cm}p{5.4cm}p{6.6cm}}
+        \toprule
+        Metric & Definition & Intuition and relevance \\
+        \midrule
+        Accuracy & $\sum_k TP_k / N$ & Share of correct flows. Reported for completeness; dominated by benign traffic. \\
+        Precision, recall & $P_k=\frac{TP_k}{TP_k+FP_k},\; R_k=\frac{TP_k}{TP_k+FN_k}$ & How many alerts are right; how many attacks
+        are caught. \\
+        Macro-F1 & $\frac{1}{K}\sum_k \frac{2P_kR_k}{P_k+R_k}$ & Balances both and weighs every class equally, so rare
+        attacks count. \\
+        PR-AUC & $\sum_n (R_n-R_{n-1})P_n$, averaged over classes & Ranking quality without a threshold; more
+        informative than ROC under imbalance~\cite{davis2006relationship}. \\
+        Family, binary F1 & F1 after merging classes into families, or into benign and attack & Whether an error
+        matters: confusing two DoS tools is milder than missing an attack. \\
+        AUROC & $\Pr\left(s(x_{\text{attack}})>s(x_{\text{benign}})\right)$ & Quality of the VAE score; 0.5 is chance. \\
+        FPR at 95\% detection & $FPR=\frac{FP}{FP+TN}$ at the threshold where recall is 0.95 & False alarms paid for near-complete
+        detection. \\
+        False host alerts per hour & (window, host) pairs flagged without any attack flow, per hour of traffic & The
+        workload an analyst would see. \\
+        \bottomrule
+    \end{tabular}
+    \caption{Evaluation metrics.}
+    \label{tab:metrics}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \input{tables/vae}
+    \caption{Anomaly detection by the VAE alone, with no classifier.}
+    \label{tab:vae}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \small
+    \input{tables/efficiency}
+    \caption{Inference cost (E5) on the Colab GPU. A window is one minute of traffic, about 3{,}000 flows.}
+    \label{tab:efficiency}
+\end{table}
+
+\begin{table}[htbp]
+    \centering
+    \footnotesize
+    \resizebox{\linewidth}{!}{\begin{tabular}{lll}
+        \toprule
+        Setting & TGT & Conditional VAE \\
+        \midrule
+        Training data & all classes & benign flows only \\
+        Loss & class-weighted cross-entropy & negative evidence lower bound \\
+        Optimiser & AdamW, weight decay 0.01 & AdamW, weight decay $10^{-4}$ \\
+        Learning rate & $3\times10^{-4}$, 5\% warm-up, cosine decay & $10^{-3}$, constant \\
+        Batch & 2 sequences of 10 windows & 8 windows, at most 16{,}384 flows \\
+        Maximum epochs, patience & 30, 5 & 20, 3 ($\beta$ rises from 0 to 1 in the first) \\
+        Checkpoint selected by & validation macro-F1 & validation AUROC \\
+        Regularisation & dropout 0.1, gradient clipping at 1 & gradient clipping at 5 \\
+        \bottomrule
+    \end{tabular}}
+    \caption{Training settings.}
+    \label{tab:training}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.75\linewidth]{images/traffic_graph.png}
+    \caption{One minute of test traffic in the dashboard, coloured by \emph{true} label (80 of 1{,}122 links shown). The orange link
+    is an SSH brute-force attack: 1{,}058 flows between two hosts.}
+    \label{fig:graph}
+\end{figure}
+
+\end{document}
