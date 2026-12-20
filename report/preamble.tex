@@ -1,0 +1,30 @@
+% STAND-IN for the course's preamble.tex, written to match the official template PDF.
+% Replace this file with the official preamble.tex; nothing else needs to change.
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage[a4paper, margin=2.5cm, headheight=15pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.15}
+\usepackage{parskip}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{csquotes}
+\usepackage{fancyhdr}
+
+\newcommand{\CourseCode}{CS495}
+\newcommand{\CourseName}{Deep Learning}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\CourseCode{} --- \CourseName{}}
+\fancyhead[R]{Final Project Report}
+\fancyfoot[C]{\thepage}
+
+\usepackage[backend=biber, style=ieee]{biblatex}
+\addbibresource{references.bib}
+
+\usepackage[hidelinks]{hyperref}

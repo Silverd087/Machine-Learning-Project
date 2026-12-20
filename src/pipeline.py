@@ -28,7 +28,16 @@ from graphs import GraphStore, build_store, scaler_from_meta
 REPO = Path(__file__).resolve().parents[1]
 P_MIN = 0.5
 RULES = {"proposal": {"override_benign": False}, "override_benign": {"override_benign": True},
-         "gated": {"override_benign": True, "p_high": P_HIGH_DEFAULT}}
+         "gated": {"override_benign": True, "p_high": P_HIGH_DEFAULT},
+         "cautious": {"override_benign": True, "p_high": P_HIGH_DEFAULT, "keep_unsure_attacks": True}}
+RULE_DEFAULT = "cautious"
+
+
+def default_vae(runs):
+    """Checkpoint of the 8-number VAE (best validation AUROC) if present, else the 16-number one."""
+    small = Path(runs) / "cvae_l8" / "best.pt"
+    return small if small.exists() else Path(runs) / "cvae" / "best.pt"
+
 
 
 def training_constant_columns(report=REPO / "reports" / "cleaning_report.json"):
@@ -105,6 +114,7 @@ REASONS = [
     "VAE finds the flow anomalous, but the classifier's benign call is trusted",
     "Classifier is unsure and the VAE finds the flow normal",
     "Both models find the flow benign",
+    "Classifier suspects an attack but is not sure which one; the VAE finds the flow normal",
 ]
 
 
@@ -112,21 +122,21 @@ def explain(top, p_top, anomalous, decision):
     """Index into REASONS: why the gate gave each flow its final verdict."""
     known, unknown = decision == 1, decision == 2
     return np.select(
-        [known & anomalous, known, unknown & (p_top < P_MIN), unknown, (top == 0) & anomalous,
-         (top != 0) | (p_top < P_MIN)], [0, 1, 2, 3, 4, 5], 6)
+        [known & anomalous, known, unknown & ~anomalous, unknown & (p_top <= P_MIN), unknown, (top == 0) & anomalous,
+         (top != 0) | (p_top < P_MIN)], [0, 1, 7, 2, 3, 4, 5], 6)
 
 
-def apply_gate(scored, threshold="fpr_0.01", rule="gated", p_high=None, min_flows=1):
+def apply_gate(scored, threshold="fpr_0.01", rule=RULE_DEFAULT, p_high=None, min_flows=1):
     """Combine the raw model outputs. Returns (flows DataFrame, host alerts DataFrame, summary dict).
 
     Per flow: classifier_verdict (its top class alone), vae_verdict (score against the threshold alone) and
-    decision, the final verdict of the rule in decision.py. p_high only applies to the gated rule."""
+    decision, the final verdict of the rule in decision.py. p_high applies to the gated and cautious rules."""
     if rule not in RULES:
         raise ValueError(f"unknown rule {rule!r}; choose from {list(RULES)}")
     if threshold not in scored["thresholds"]:
         raise ValueError(f"unknown threshold {threshold!r}; choose from {list(scored['thresholds'])}")
     kw = dict(RULES[rule])
-    if rule == "gated" and p_high is not None:
+    if "p_high" in kw and p_high is not None:
         kw["p_high"] = p_high
     tau, prob, score = scored["thresholds"][threshold], scored["prob"], scored["score"]
     dec, high, top = decide(prob, score, tau, p_min=P_MIN, **kw)
@@ -162,7 +172,7 @@ def apply_gate(scored, threshold="fpr_0.01", rule="gated", p_high=None, min_flow
     return flows, alerts.reset_index(drop=True), summary
 
 
-def analyze(src, classifier_ckpt, vae_ckpt, threshold="fpr_0.01", rule="gated", p_high=None, min_flows=1,
+def analyze(src, classifier_ckpt, vae_ckpt, threshold="fpr_0.01", rule=RULE_DEFAULT, p_high=None, min_flows=1,
             constant_cols=None, workdir=None, device="cpu"):
     """score_flows() then apply_gate()."""
     scored = score_flows(src, classifier_ckpt, vae_ckpt, constant_cols, workdir, device)

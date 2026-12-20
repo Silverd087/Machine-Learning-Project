@@ -1,0 +1,22 @@
+% Additions needed by this report, loaded after the course preamble.
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\addbibresource{references.bib} % ignored if the course preamble already loads it
+
+% Shorter references: no DOI or web address
+\ExecuteBibliographyOptions{doi=false, url=false, isbn=false}
+
+% Draft marks. Red: still missing. Orange: confirm after the final Colab run.
+% Before submitting, search main.tex for \todo and \confirm; tables/*.tex for \pending.
+\newcommand{\todo}[1]{\textcolor{red}{[#1]}}
+\newcommand{\pending}{\textcolor{red}{pending}}
+\newcommand{\confirm}[1]{\textcolor{orange}{#1}}
+
+% Let figures and tables share pages with text
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.8}

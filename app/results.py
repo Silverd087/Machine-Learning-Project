@@ -11,13 +11,15 @@ BLUE, ORANGE, GRAY, INK = "#257de0", "#f47230", "#b9bec6", "#191919"
 BLUES = ["#f3f8fe", "#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"]
 NAMES = {"tgt": "Graph Transformer (ours)", "tgt_focal": "Graph Transformer, focal loss", "rf": "Random Forest",
          "xgb": "XGBoost", "bilstm": "BiLSTM", "flowtf": "Per-flow Transformer",
+         "tgt_p30": "Graph Transformer, all 30 epochs",
          "tgt_no_graph": "Without graph attention", "tgt_no_temporal": "Without temporal attention"}
 METRICS = {"macro_f1": "Macro-F1 (all classes)", "binary_f1": "Binary F1 (attack or benign)",
            "macro_pr_auc": "Macro PR-AUC", "accuracy": "Accuracy"}
 RULES = {"classifier": "Classifier alone", "proposal": "Gate: proposal", "gated": "Gate: gated",
-         "override_benign": "Gate: full override"}
+         "cautious": "Gate: cautious", "override_benign": "Gate: full override"}
+DEFAULT_RULES = [RULES["cautious"]]
 E1 = ["tgt", "tgt_focal", "rf", "xgb", "bilstm", "flowtf"]
-E2 = ["tgt", "tgt_no_graph", "tgt_no_temporal"]
+E2 = ["tgt", "tgt_p30", "tgt_no_graph", "tgt_no_temporal"]
 
 
 def load(path):
@@ -204,7 +206,7 @@ def gate_section(root):
               ("benign_fpr", "Benign flows flagged", ".2%"), ("false_alerts", "False host alerts per hour", ",.0f")]
     for row in (panels[:2], panels[2:]):
         for col, (k, title, fmt) in zip(st.columns(2), row):
-            col.altair_chart(bars(df, k, "rule", title, fmt=fmt, sort=order, highlight=[RULES["gated"]]),
+            col.altair_chart(bars(df, k, "rule", title, fmt=fmt, sort=order, highlight=DEFAULT_RULES),
                              width="stretch")
     with st.expander("Table"):
         st.dataframe(df, hide_index=True, width="stretch")
@@ -223,7 +225,7 @@ def heldout_section(root):
         for col, (fam, g) in zip(st.columns(2), groups[i:i + 2]):
             col.markdown(f"**{fam.replace('_', ' ')}**")
             col.altair_chart(bars(g, "detected", "rule", "Unseen attack flows caught", fmt=".1%", sort=order,
-                                  highlight=[RULES["gated"]]), width="stretch")
+                                  highlight=DEFAULT_RULES), width="stretch")
     with st.expander("Table"):
         st.dataframe(df, hide_index=True, width="stretch")
 
